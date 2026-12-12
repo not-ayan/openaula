@@ -9,6 +9,7 @@ import { Overview } from './components/Overview';
 import { LiveInputWidget } from './components/LiveInputWidget';
 import { FnWinRepairWidget } from './components/FnWinRepairWidget';
 import { RgbControlPanel } from './components/RgbControlPanel';
+import { ShortcutsPanel } from './components/ShortcutsPanel';
 import { webhid, PRISTINE_STAGE5_MATRIX, type WebHIDState } from './services/webhid';
 import { encodeKeyRecordBytes, parseKeyRecordUsage, type KeyRecord } from './types/hid';
 import { inputManager } from './services/inputManager';
@@ -269,7 +270,7 @@ export function App() {
   );
 
   return (
-    <div className="flex bg-[#0a0a0a] min-h-screen text-slate-100 antialiased selection:bg-white selection:text-black">
+    <div className="flex bg-app min-h-screen text-ink antialiased selection:bg-primary selection:text-primary-ink">
       {/* OpenMouse Left Sidebar */}
       <Sidebar
         activeTab={activeTab}
@@ -295,7 +296,7 @@ export function App() {
 
         <main className="flex-1 px-10 pb-10 space-y-6 overflow-y-auto">
           {!webHidSupported && (
-            <div className="mt-6 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+            <div className="mt-6 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-danger">
               <strong className="font-semibold">WebHID is not available in this browser.</strong>{' '}
               Use Google Chrome, Microsoft Edge, or Brave over HTTPS or{' '}
               <span className="font-mono">localhost</span>. Firefox and Safari do not support WebHID.
@@ -348,6 +349,8 @@ export function App() {
           {activeTab === 'rgb' && (
             <RgbControlPanel isConnected={hidState.isConnected} linkKind={hidState.linkKind} />
           )}
+
+          {activeTab === 'shortcuts' && <ShortcutsPanel />}
 
           {activeTab === 'backup' && (
             <div className="space-y-6">

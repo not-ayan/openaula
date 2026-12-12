@@ -1,4 +1,5 @@
 import React from 'react';
+import { ThemeToggle } from './ThemeToggle';
 import type { LinkKind } from '../services/transport';
 
 interface HeaderProps {
@@ -16,24 +17,24 @@ export const Header: React.FC<HeaderProps> = ({
   const linkLabel = linkKind === 'wireless' ? '2.4 GHz' : linkKind === 'wired' ? 'USB' : null;
 
   return (
-    <header className="px-10 pt-8 pb-6 flex items-start justify-between bg-[#0a0a0a]">
+    <header className="px-10 pt-8 pb-6 flex items-start justify-between bg-app">
       <div className="space-y-1">
-        <p className="text-[10px] font-mono tracking-[0.25em] text-zinc-500 uppercase font-semibold">
+        <p className="text-[10px] font-mono tracking-[0.25em] text-ink-mute uppercase font-semibold">
           Mech
         </p>
-        <h1 className="text-5xl font-extrabold tracking-tight text-white">
+        <h1 className="text-5xl font-extrabold tracking-tight text-ink">
           AULA F75
         </h1>
       </div>
 
-      <div className="flex items-center gap-2 pt-2">
+      <div className="flex items-center gap-3 pt-2">
         <div
           className={`w-2 h-2 rounded-full ${isConnected
             ? 'bg-emerald-400 shadow-[0_0_8px_#22c55e]'
-            : 'bg-zinc-600'
+            : 'bg-ink-mute'
             }`}
         />
-        <span className="text-xs font-semibold text-zinc-400">
+        <span className="text-xs font-semibold text-ink-soft">
           {isConnected ? `Connected${linkLabel ? ` · ${linkLabel}` : ''}` : 'Disconnected'}
         </span>
         {diagnosticsRecording && (
@@ -42,6 +43,9 @@ export const Header: React.FC<HeaderProps> = ({
             title="Diagnostics capture active"
           />
         )}
+        <div className="ml-2">
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

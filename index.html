@@ -16,6 +16,14 @@
       content="Remap keys, control lighting, read battery status and tune device settings directly in Chromium via WebHID."
     />
     <meta property="og:type" content="website" />
+    <script>
+      try {
+        var savedTheme = localStorage.getItem('openaula-theme');
+        document.documentElement.dataset.theme = savedTheme === 'light' ? 'light' : 'dark';
+      } catch (error) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    </script>
     <title>OpenAula — AULA F75 WebHID Configurator</title>
   </head>
   <body>

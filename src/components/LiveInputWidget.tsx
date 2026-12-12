@@ -67,11 +67,11 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
   return (
     <div className="space-y-4">
       {/* Live Input Panel */}
-      <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-4 shadow-xl">
+      <div className="bg-panel border border-line rounded-2xl p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-            <span className="text-[10px] font-mono tracking-widest text-zinc-400 uppercase font-medium">
+            <span className="text-[10px] font-mono tracking-widest text-ink-soft uppercase font-medium">
               LIVE INPUT VISUALIZER
             </span>
           </div>
@@ -80,7 +80,7 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
             {/* Debugger Toggle */}
             <button
               onClick={() => setShowDebugger(!showDebugger)}
-              className="px-2.5 py-1 rounded bg-[#181818] border border-[#2a2a2a] text-[11px] font-mono text-zinc-400 hover:text-white flex items-center gap-1.5 transition-all"
+              className="px-2.5 py-1 rounded bg-raised border border-line-strong text-[11px] font-mono text-ink-soft hover:text-ink flex items-center gap-1.5 transition-all"
             >
               <Terminal className="w-3 h-3 text-cyan-400" />
               HID Debugger
@@ -89,10 +89,10 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
         </div>
 
         {/* Floating Live Input Display Box */}
-        <div className="bg-[#0a0a0a] border border-[#1f1f1f] rounded-xl p-6 text-center space-y-2 relative overflow-hidden min-h-[96px] flex flex-col items-center justify-center">
+        <div className="bg-app border border-line-soft rounded-xl p-6 text-center space-y-2 relative overflow-hidden min-h-[96px] flex flex-col items-center justify-center">
           {formattedCombo ? (
             <div className="space-y-1">
-              <div className="text-2xl font-extrabold text-white tracking-tight font-mono animate-pulse">
+              <div className="text-2xl font-extrabold text-ink tracking-tight font-mono animate-pulse">
                 {formattedCombo}
               </div>
 
@@ -105,23 +105,23 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
               )}
             </div>
           ) : (
-            <div className="text-xs font-mono text-zinc-600 italic">
+            <div className="text-xs font-mono text-ink-mute italic">
               Press any key on physical AULA F75 keyboard...
             </div>
           )}
         </div>
 
         {/* History Row */}
-        <div className="flex items-center justify-between pt-2 border-t border-[#1a1a1a]">
+        <div className="flex items-center justify-between pt-2 border-t border-line-soft">
           <div className="flex items-center gap-2 overflow-x-auto pr-2">
-            <span className="text-[11px] font-mono text-zinc-500 shrink-0">Recent keys:</span>
+            <span className="text-[11px] font-mono text-ink-mute shrink-0">Recent keys:</span>
             {history.length === 0 ? (
-              <span className="text-[11px] text-zinc-600 italic">No keypress history yet</span>
+              <span className="text-[11px] text-ink-mute italic">No keypress history yet</span>
             ) : (
               history.map((item) => (
                 <span
                   key={item.id}
-                  className="text-xs font-mono px-2.5 py-1 rounded-md bg-[#181818] border border-[#2a2a2a] text-zinc-200 shrink-0 animate-fade-in"
+                  className="text-xs font-mono px-2.5 py-1 rounded-md bg-raised border border-line-strong text-ink shrink-0 animate-fade-in"
                 >
                   [ {item.combination} ]
                 </span>
@@ -132,7 +132,7 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
           {history.length > 0 && (
             <button
               onClick={() => inputManager.clearHistory()}
-              className="text-[11px] font-mono text-zinc-500 hover:text-zinc-300 flex items-center gap-1 shrink-0 ml-2"
+              className="text-[11px] font-mono text-ink-mute hover:text-ink flex items-center gap-1 shrink-0 ml-2"
             >
               <Trash2 className="w-3 h-3" />
               Clear
@@ -143,31 +143,31 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
 
       {/* HID Input Debugger Log Stream */}
       {showDebugger && (
-        <div className="bg-[#0a0a0a] border border-[#1f1f1f] rounded-2xl p-5 space-y-3 font-mono">
-          <div className="flex items-center justify-between border-b border-[#1f1f1f] pb-3">
-            <span className="text-xs font-bold text-white flex items-center gap-2">
+        <div className="bg-app border border-line-soft rounded-2xl p-5 space-y-3 font-mono">
+          <div className="flex items-center justify-between border-b border-line-soft pb-3">
+            <span className="text-xs font-bold text-ink flex items-center gap-2">
               <Zap className="w-4 h-4 text-cyan-400" />
               HID Input Packet Debugger (DOM / WebHID)
             </span>
-            <span className="text-[10px] text-zinc-500">Read-Only Observer</span>
+            <span className="text-[10px] text-ink-mute">Read-Only Observer</span>
           </div>
 
-          <div className="bg-[#060606] border border-[#181818] rounded-xl p-3 h-48 overflow-y-auto space-y-1 text-xs">
+          <div className="bg-panel-2 border border-line-soft rounded-xl p-3 h-48 overflow-y-auto space-y-1 text-xs">
             {debugLogs.length === 0 ? (
-              <div className="text-zinc-600 italic">No input packets captured...</div>
+              <div className="text-ink-mute italic">No input packets captured...</div>
             ) : (
               debugLogs.map((log, i) => (
-                <div key={i} className="flex items-center justify-between text-[11px] hover:bg-[#111111] p-1 rounded">
-                  <span className="text-zinc-500">{log.timestamp}</span>
+                <div key={i} className="flex items-center justify-between text-[11px] hover:bg-panel p-1 rounded">
+                  <span className="text-ink-mute">{log.timestamp}</span>
                   <span className={log.source === 'DOM' ? 'text-cyan-400' : 'text-emerald-400'}>
                     [{log.source}]
                   </span>
-                  <span className="text-white font-bold">{log.code}</span>
-                  <span className="text-zinc-400">key: "{log.key}"</span>
+                  <span className="text-ink font-bold">{log.code}</span>
+                  <span className="text-ink-soft">key: "{log.key}"</span>
                   <span className="text-amber-300">
                     {log.matrixIdx !== null && log.matrixIdx !== undefined ? `Matrix #${log.matrixIdx}` : ''}
                   </span>
-                  {log.rawHex && <span className="text-zinc-500 text-[10px]">{log.rawHex}</span>}
+                  {log.rawHex && <span className="text-ink-mute text-[10px]">{log.rawHex}</span>}
                 </div>
               ))
             )}

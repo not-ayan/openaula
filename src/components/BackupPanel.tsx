@@ -236,21 +236,21 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
   return (
     <div className="space-y-6">
       {/* Section 1: Factory Windows Baseline Capture */}
-      <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+      <div className="bg-panel border border-line rounded-2xl p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[10px] font-mono tracking-widest text-emerald-400 uppercase font-medium">
               FACTORY BASELINE
             </div>
-            <h3 className="text-base font-bold text-white mt-1">Factory Windows Baseline Capture</h3>
-            <p className="text-xs text-zinc-400 mt-1">
-              Captures current working factory-reset state as <span className="font-mono text-white">KNOWN_GOOD_FACTORY_WINDOWS.json</span>.
+            <h3 className="text-base font-bold text-ink mt-1">Factory Windows Baseline Capture</h3>
+            <p className="text-xs text-ink-soft mt-1">
+              Captures current working factory-reset state as <span className="font-mono text-ink">KNOWN_GOOD_FACTORY_WINDOWS.json</span>.
             </p>
           </div>
 
           <button
             onClick={handleCaptureFactoryWindows}
-            className="px-5 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs transition-all shadow-md shrink-0"
+            className="px-5 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-ink font-bold text-xs transition-all shadow-md shrink-0"
           >
             Capture Factory Baseline
           </button>
@@ -258,20 +258,20 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       </div>
 
       {/* Section 2: Multi-Level Recovery & Restore Options */}
-      <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-5">
+      <div className="bg-panel border border-line rounded-2xl p-6 space-y-5">
         <div>
-          <div className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase font-medium">
+          <div className="text-[10px] font-mono tracking-widest text-ink-mute uppercase font-medium">
             RECOVERY STRATEGY
           </div>
-          <h3 className="text-base font-bold text-white mt-1">Multi-Level Restore & Recovery Options</h3>
-          <p className="text-xs text-zinc-400 mt-1">
+          <h3 className="text-base font-bold text-ink mt-1">Multi-Level Restore & Recovery Options</h3>
+          <p className="text-xs text-ink-soft mt-1">
             Choose surgical, safe, or advanced raw recovery strategies.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           {/* Level 1: Surgical Fn Recovery */}
-          <div className="p-4 rounded-xl bg-[#161616] border border-[#262626] space-y-3">
+          <div className="p-4 rounded-xl bg-raised border border-line-strong space-y-3">
             <div className="flex items-center justify-between">
               <span className="font-bold text-amber-400 flex items-center gap-1.5">
                 ⚠ Surgical Fn Recovery
@@ -280,19 +280,19 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
                 Recommended
               </span>
             </div>
-            <p className="text-zinc-400 leading-relaxed text-[11px]">
-              Restores <span className="font-mono text-white">ONLY</span> Fn record (Matrix 53 = 13 00 00 00). Preserves current OS mode and all other bytes untouched.
+            <p className="text-ink-soft leading-relaxed text-[11px]">
+              Restores <span className="font-mono text-ink">ONLY</span> Fn record (Matrix 53 = 13 00 00 00). Preserves current OS mode and all other bytes untouched.
             </p>
             <button
               onClick={handleSurgicalFnRecovery}
-              className="w-full py-2 px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 font-bold text-xs transition-all"
+              className="w-full py-2 px-3 rounded-lg bg-warning/10 hover:bg-warning/20 text-warning border border-warning/40 font-bold text-xs transition-all"
             >
               Run Surgical Fn Recovery
             </button>
           </div>
 
           {/* Level 2: Raw Full Dump Restore */}
-          <div className="p-4 rounded-xl bg-[#161616] border border-[#262626] space-y-3">
+          <div className="p-4 rounded-xl bg-raised border border-line-strong space-y-3">
             <div className="flex items-center justify-between">
               <span className="font-bold text-rose-400 flex items-center gap-1.5">
                 ⛔ Full Raw Configuration
@@ -301,7 +301,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
                 Advanced / Dangerous
               </span>
             </div>
-            <p className="text-zinc-400 leading-relaxed text-[11px]">
+            <p className="text-ink-soft leading-relaxed text-[11px]">
               Restores a 1024-byte matrix backup after read-back verification. Table 0 is restored on both links; Table 1 is written over 2.4 GHz only.
             </p>
             <div className="flex items-center gap-2">
@@ -309,7 +309,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
                 type="file"
                 accept=".json"
                 onChange={handleFileChange}
-                className="text-[11px] text-zinc-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[11px] file:bg-[#222222] file:text-zinc-200"
+                className="text-[11px] text-ink-soft file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[11px] file:bg-chip file:text-ink"
               />
               <button
                 onClick={handleRestoreFullRaw}
@@ -324,13 +324,13 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       </div>
 
       {/* Section 3: OS-Mode Diff Tool (A ↔ B Windows / Mac Flag Inspector) */}
-      <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-5">
+      <div className="bg-panel border border-line rounded-2xl p-6 space-y-5">
         <div>
           <div className="text-[10px] font-mono tracking-widest text-cyan-400 uppercase font-medium">
             OS MODE EXPERIMENT
           </div>
-          <h3 className="text-base font-bold text-white mt-1">Windows ↔ Mac Mode Diff Inspector</h3>
-          <p className="text-xs text-zinc-400 mt-1">
+          <h3 className="text-base font-bold text-ink mt-1">Windows ↔ Mac Mode Diff Inspector</h3>
+          <p className="text-xs text-ink-soft mt-1">
             Capture keyboard in Windows mode (State A), switch physically (or upload JSON files), and calculate byte-for-byte diff to isolate OS mode bytes.
           </p>
         </div>
@@ -338,20 +338,20 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
         {/* Capture Controls */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Step 1 */}
-          <div className="p-4 rounded-xl bg-[#161616] border border-[#262626] space-y-3">
-            <div className="text-[10px] font-mono uppercase text-zinc-500 font-medium">Step 1</div>
-            <div className="text-xs font-bold text-white">State A (Windows Baseline)</div>
-            <p className="text-[11px] text-zinc-400 truncate">
+          <div className="p-4 rounded-xl bg-raised border border-line-strong space-y-3">
+            <div className="text-[10px] font-mono uppercase text-ink-mute font-medium">Step 1</div>
+            <div className="text-xs font-bold text-ink">State A (Windows Baseline)</div>
+            <p className="text-[11px] text-ink-soft truncate">
               {captureA ? captureA.name : 'Not captured'}
             </p>
             <div className="space-y-1.5">
               <button
                 onClick={handleSetCaptureA}
-                className="w-full py-1.5 px-3 rounded bg-[#222222] hover:bg-[#2c2c2c] text-xs font-semibold text-white transition-all"
+                className="w-full py-1.5 px-3 rounded bg-chip hover:bg-chip text-xs font-semibold text-ink transition-all"
               >
                 Capture Live Keyboard
               </button>
-              <label className="block w-full text-center py-1.5 px-3 rounded bg-[#1c1c1c] hover:bg-[#252525] text-[11px] font-medium text-zinc-400 cursor-pointer border border-[#2a2a2a]">
+              <label className="block w-full text-center py-1.5 px-3 rounded bg-raised hover:bg-raised text-[11px] font-medium text-ink-soft cursor-pointer border border-line-strong">
                 Upload JSON A
                 <input type="file" accept=".json" onChange={handleUploadCaptureA} className="hidden" />
               </label>
@@ -359,20 +359,20 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
           </div>
 
           {/* Step 2 */}
-          <div className="p-4 rounded-xl bg-[#161616] border border-[#262626] space-y-3">
-            <div className="text-[10px] font-mono uppercase text-zinc-500 font-medium">Step 2</div>
-            <div className="text-xs font-bold text-white">State B (Mac Mode)</div>
-            <p className="text-[11px] text-zinc-400 truncate">
+          <div className="p-4 rounded-xl bg-raised border border-line-strong space-y-3">
+            <div className="text-[10px] font-mono uppercase text-ink-mute font-medium">Step 2</div>
+            <div className="text-xs font-bold text-ink">State B (Mac Mode)</div>
+            <p className="text-[11px] text-ink-soft truncate">
               {captureB ? captureB.name : 'Not captured'}
             </p>
             <div className="space-y-1.5">
               <button
                 onClick={handleSetCaptureB}
-                className="w-full py-1.5 px-3 rounded bg-[#222222] hover:bg-[#2c2c2c] text-xs font-semibold text-white transition-all"
+                className="w-full py-1.5 px-3 rounded bg-chip hover:bg-chip text-xs font-semibold text-ink transition-all"
               >
                 Capture Live Keyboard
               </button>
-              <label className="block w-full text-center py-1.5 px-3 rounded bg-[#1c1c1c] hover:bg-[#252525] text-[11px] font-medium text-zinc-400 cursor-pointer border border-[#2a2a2a]">
+              <label className="block w-full text-center py-1.5 px-3 rounded bg-raised hover:bg-raised text-[11px] font-medium text-ink-soft cursor-pointer border border-line-strong">
                 Upload JSON B
                 <input type="file" accept=".json" onChange={handleUploadCaptureB} className="hidden" />
               </label>
@@ -380,11 +380,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
           </div>
 
           {/* Step 3 */}
-          <div className="p-4 rounded-xl bg-[#161616] border border-[#262626] flex flex-col justify-between space-y-3">
+          <div className="p-4 rounded-xl bg-raised border border-line-strong flex flex-col justify-between space-y-3">
             <div>
-              <div className="text-[10px] font-mono uppercase text-zinc-500 font-medium">Step 3</div>
-              <div className="text-xs font-bold text-white">Calculate A ↔ B Diff</div>
-              <p className="text-[11px] text-zinc-400 mt-1">
+              <div className="text-[10px] font-mono uppercase text-ink-mute font-medium">Step 3</div>
+              <div className="text-xs font-bold text-ink">Calculate A ↔ B Diff</div>
+              <p className="text-[11px] text-ink-soft mt-1">
                 Compares every byte offset across both 1024-byte dumps.
               </p>
             </div>
@@ -392,7 +392,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
             <button
               onClick={handleCalculateDiff}
               disabled={!captureA || !captureB}
-              className="w-full py-2.5 px-4 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs disabled:opacity-30 transition-all shadow-md"
+              className="w-full py-2.5 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-ink font-bold text-xs disabled:opacity-30 transition-all shadow-md"
             >
               Calculate A ↔ B Diff
             </button>
@@ -401,41 +401,41 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
 
         {/* Diff Results Table */}
         {diffResults && (
-          <div className="space-y-3 pt-3 border-t border-[#1c1c1c]">
+          <div className="space-y-3 pt-3 border-t border-line-soft">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-white">
+              <span className="font-bold text-ink">
                 Byte Differences Found: <span className="text-cyan-400 font-mono">{diffResults.length}</span>
               </span>
-              <span className="text-[11px] font-mono text-zinc-500">
+              <span className="text-[11px] font-mono text-ink-mute">
                 Compared {diffScope} bytes · Candidates for Windows/Mac Mode Flag
               </span>
             </div>
 
             {diffResults.length === 0 ? (
-              <div className="p-4 rounded-lg bg-[#141414] border border-[#222222] text-xs text-zinc-400 text-center space-y-1">
-                <p className="font-semibold text-zinc-300">No byte differences found between State A and State B.</p>
-                <p className="text-[11px] text-zinc-500">
-                  To find differences: connect the keyboard via WebHID and flip the physical OS switch (or press Fn+W / Fn+A) between capturing State A and State B, or upload two different JSON dump files above (e.g. <span className="font-mono text-white">KNOWN_GOOD_FACTORY_WINDOWS.json</span> vs a Mac dump).
+              <div className="p-4 rounded-lg bg-raised border border-line text-xs text-ink-soft text-center space-y-1">
+                <p className="font-semibold text-ink">No byte differences found between State A and State B.</p>
+                <p className="text-[11px] text-ink-mute">
+                  To find differences: connect the keyboard via WebHID and flip the physical OS switch (or press Fn+W / Fn+A) between capturing State A and State B, or upload two different JSON dump files above (e.g. <span className="font-mono text-ink">KNOWN_GOOD_FACTORY_WINDOWS.json</span> vs a Mac dump).
                 </p>
               </div>
             ) : (
-              <div className="bg-[#0b0b0b] border border-[#1f1f1f] rounded-lg overflow-hidden max-h-56 overflow-y-auto">
+              <div className="bg-panel-2 border border-line-soft rounded-lg overflow-hidden max-h-56 overflow-y-auto">
                 <table className="w-full text-left border-collapse text-xs font-mono">
                   <thead>
-                    <tr className="border-b border-[#1f1f1f] bg-[#141414] text-zinc-400 text-[10px] uppercase">
+                    <tr className="border-b border-line-soft bg-raised text-ink-soft text-[10px] uppercase">
                       <th className="p-2.5">Offset</th>
                       <th className="p-2.5">State A (Windows)</th>
                       <th className="p-2.5">State B (Mac)</th>
                       <th className="p-2.5">Target & Notes</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#181818] text-zinc-300">
+                  <tbody className="divide-y divide-[#181818] text-ink">
                     {diffResults.map((d, i) => (
-                      <tr key={i} className="hover:bg-[#141414]">
+                      <tr key={i} className="hover:bg-raised">
                         <td className="p-2.5 font-bold text-cyan-400">{d.offsetHex}</td>
                         <td className="p-2.5 text-emerald-300">{d.valA}</td>
                         <td className="p-2.5 text-amber-300">{d.valB}</td>
-                        <td className="p-2.5 text-zinc-400 text-[11px]">{d.notes}</td>
+                        <td className="p-2.5 text-ink-soft text-[11px]">{d.notes}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -447,7 +447,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       </div>
 
       {backupStatus && (
-        <div className="p-3 rounded-lg bg-[#141414] border border-[#222222] text-xs font-mono text-emerald-400">
+        <div className="p-3 rounded-lg bg-raised border border-line text-xs font-mono text-emerald-400">
           {backupStatus}
         </div>
       )}

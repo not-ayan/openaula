@@ -296,9 +296,11 @@ aula-f75-web/
 │   ├── components/
 │   │   ├── Sidebar.tsx           # Navigation sidebar with connection status
 │   │   ├── Header.tsx            # Main top bar with live connection state
+│   │   ├── ThemeToggle.tsx       # Persisted dark/light theme switch
 │   │   ├── KeyboardGrid.tsx      # Interactive 75% mechanical grid & LED preview
 │   │   ├── Overview.tsx          # Hardware matrix view & status cards
 │   │   ├── KeyRemapPanel.tsx     # Remap inspector, combo encoder & preset picker
+│   │   ├── ShortcutsPanel.tsx    # Searchable Fn shortcut reference by OS mode
 │   │   ├── RgbControlPanel.tsx   # Default/Simple lighting studio
 │   │   ├── FnWinRepairWidget.tsx # Surgical Fn/Win repair toolkit
 │   │   ├── BackupPanel.tsx       # Baseline capture, raw restore & A↔B diff tool
@@ -622,6 +624,11 @@ If the physical Fn key or Windows key stops working due to corrupted keymaps:
 - The **Overview** battery card shows the wireless percentage and a charging icon. Wired mode shows **Charging** with no percentage because the wired interface has no battery query; connect over 2.4 GHz to read the level.
 - The **Rotary Knob** card in Overview switches the knob between **Volume** and **Lighting**. This writes byte 26 of the lighting block over either link.
 - The physical knob still works independently: rotate to adjust volume/brightness, click to mute/cycle effects, and long-press ~3 seconds to toggle modes.
+
+### 7. Themes & Shortcuts
+- The **Theme** toggle in the header switches between the dark and light palettes. The choice is stored in `localStorage` and applied before React mounts so the page does not flash.
+- The **Shortcuts** tab is an on-keyboard firmware reference grouped into system/connection, F-row, lighting, navigation and knob controls. The F-row table follows the **Windows / macOS / Android** selector, and the search box filters every group.
+- Shortcuts are handled by the keyboard firmware and work without an OpenAula connection.
 
 ---
 

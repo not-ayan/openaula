@@ -278,7 +278,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
   return (
     <div className="space-y-6">
       {/* Top Header & Overview Banner */}
-      <div className="bg-[#0e0e0e] border border-[#222222] rounded-2xl p-6 relative overflow-hidden shadow-xl">
+      <div className="bg-panel border border-line rounded-2xl p-6 relative overflow-hidden shadow-xl">
         <div
           className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-[90px] opacity-25 pointer-events-none transition-all duration-700"
           style={{
@@ -295,14 +295,14 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-cyan-400" />
-              <h2 className="text-xl font-bold text-white tracking-tight">
+              <h2 className="text-xl font-bold text-ink tracking-tight">
                 RGB Lighting & Atmosphere
               </h2>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-cyan-950/70 border border-cyan-800/60 text-cyan-300">
+              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-accent-soft border border-accent-line text-accent">
                 WebHID Protocol
               </span>
             </div>
-            <p className="text-xs text-zinc-400 max-w-xl">
+            <p className="text-xs text-ink-soft max-w-xl">
               Hardware effects, color palettes and static per-key RGB over USB or 2.4 GHz, plus
               25 FPS software animations over USB.
             </p>
@@ -310,13 +310,13 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
 
           {/* Current Active Status Pill */}
           <div className="flex flex-wrap items-center gap-3 self-start xl:self-auto">
-            <div className="flex items-center bg-[#141414] border border-[#2a2a2a] rounded-xl p-1 text-[11px]">
+            <div className="flex items-center bg-raised border border-line-strong rounded-xl p-1 text-[11px]">
               <button
                 onClick={() => setStudioMode('default')}
                 className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
                   studioMode === 'default'
-                    ? 'bg-white text-black'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-primary text-primary-ink'
+                    : 'text-ink-soft hover:text-ink'
                 }`}
               >
                 Default
@@ -325,15 +325,15 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                 onClick={() => setStudioMode('simple')}
                 className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
                   studioMode === 'simple'
-                    ? 'bg-white text-black'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-primary text-primary-ink'
+                    : 'text-ink-soft hover:text-ink'
                 }`}
               >
                 Simple
               </button>
             </div>
 
-            <div className="bg-[#141414] border border-[#2a2a2a] rounded-xl px-4 py-2 flex items-center gap-3 text-xs">
+            <div className="bg-raised border border-line-strong rounded-xl px-4 py-2 flex items-center gap-3 text-xs">
               <div
                 className="w-3 h-3 rounded-full shadow-[0_0_8px_currentColor] transition-colors"
                 style={{
@@ -342,10 +342,10 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                 }}
               />
               <div>
-                <div className="text-[10px] text-zinc-500 font-mono uppercase tracking-wider">
+                <div className="text-[10px] text-ink-mute font-mono uppercase tracking-wider">
                   Active Mode
                 </div>
-                <div className="font-semibold text-zinc-200 whitespace-nowrap">
+                <div className="font-semibold text-ink whitespace-nowrap">
                   {rgbState.activeSoftwareAnim
                     ? `Streaming: ${rgbState.activeSoftwareAnim.toUpperCase()}`
                     : rgbState.customMode
@@ -367,7 +367,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
               <button
                 onClick={() => rgbService.readDeviceConfig()}
                 title="Fetch current lighting from the keyboard"
-                className="px-3 py-2 rounded-xl bg-[#141414] hover:bg-[#1a1a1a] border border-[#2a2a2a] text-zinc-400 hover:text-white transition-all text-xs font-semibold flex items-center gap-1.5"
+                className="px-3 py-2 rounded-xl bg-raised hover:bg-raised border border-line-strong text-ink-soft hover:text-ink transition-all text-xs font-semibold flex items-center gap-1.5"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Fetch
@@ -378,32 +378,32 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
       </div>
 
       {studioMode === 'simple' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6 pt-6 border-t border-[#1a1a1a]">
-            <div className="bg-[#101010] border border-[#222222] rounded-2xl p-6 space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6 pt-6 border-t border-line-soft">
+            <div className="bg-panel border border-line rounded-2xl p-6 space-y-5">
               <div>
                 <div className="text-[10px] font-mono tracking-widest text-cyan-400 uppercase font-medium">
                   SIMPLE MODE
                 </div>
-                <h3 className="text-lg font-bold text-white mt-1">Cycle Built-In Effects</h3>
-                <p className="text-xs text-zinc-400 mt-1">
+                <h3 className="text-lg font-bold text-ink mt-1">Cycle Built-In Effects</h3>
+                <p className="text-xs text-ink-soft mt-1">
                   Previous and next cycle the keyboard's hardware effects. Per-key editing and
                   color controls are available in Default mode.
                 </p>
               </div>
 
-              <div className="bg-[#0b0b0b] border border-[#1f1f1f] rounded-xl p-5 text-center space-y-1">
-                <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">
+              <div className="bg-panel-2 border border-line-soft rounded-xl p-5 text-center space-y-1">
+                <div className="text-[10px] font-mono uppercase tracking-widest text-ink-mute">
                   Current effect
                 </div>
-                <div className="text-2xl font-extrabold text-white">
+                <div className="text-2xl font-extrabold text-ink">
                   {currentSimpleEffect?.name ||
                     activeEffectObj?.name ||
                     `Effect #${rgbState.effectId}`}
                 </div>
-                <div className="text-[11px] font-mono text-zinc-500">
+                <div className="text-[11px] font-mono text-ink-mute">
                   ID {rgbState.effectId} · {rgbState.colorful ? 'Spectrum' : 'Single color'}
                 </div>
-                <div className="text-[10px] font-mono text-zinc-600">
+                <div className="text-[10px] font-mono text-ink-mute">
                   {currentSimpleIndex >= 0
                     ? `Effect ${currentSimpleIndex + 1} of ${simpleEffects.length}`
                     : 'Custom / per-key mode'}
@@ -413,14 +413,14 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => cycleEffect(-1)}
-                  className="py-2.5 px-4 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-bold text-zinc-200 flex items-center justify-center gap-1.5 transition-all"
+                  className="py-2.5 px-4 rounded-xl bg-raised hover:bg-chip border border-line-strong text-xs font-bold text-ink flex items-center justify-center gap-1.5 transition-all"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   Previous
                 </button>
                 <button
                   onClick={() => cycleEffect(1)}
-                  className="py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                  className="py-2.5 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-ink text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
                 >
                   Next
                   <ChevronRight className="w-4 h-4" />
@@ -429,28 +429,28 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
 
               <button
                 onClick={() => void rgbService.setHardwareEffect(0)}
-                className="w-full py-2 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-semibold text-rose-300 flex items-center justify-center gap-1.5 transition-all"
+                className="w-full py-2 rounded-xl bg-raised hover:bg-chip border border-line-strong text-xs font-semibold text-rose-300 flex items-center justify-center gap-1.5 transition-all"
               >
                 <Power className="w-3.5 h-3.5" />
                 Turn Off LEDs
               </button>
 
               {linkKind === 'wireless' && (
-                <p className="text-[11px] text-amber-300/80 leading-relaxed">
+                <p className="text-[11px] text-warning/90 leading-relaxed">
                   2.4 GHz mode: hardware effects work. Software streaming is wired-only.
                 </p>
               )}
             </div>
 
-            <div className="bg-[#101010] border border-[#222222] rounded-2xl p-6 space-y-6">
+            <div className="bg-panel border border-line rounded-2xl p-6 space-y-6">
               <div className="flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-cyan-400" />
-                <h3 className="text-sm font-bold text-white">Brightness & Speed</h3>
+                <h3 className="text-sm font-bold text-ink">Brightness & Speed</h3>
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-zinc-400 flex items-center gap-1.5">
+                  <span className="text-ink-soft flex items-center gap-1.5">
                     <Sun className="w-3.5 h-3.5 text-amber-400" /> Brightness
                   </span>
                   <span className="font-mono text-cyan-400 font-semibold">
@@ -464,13 +464,13 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   step="1"
                   value={rgbState.brightness || 4}
                   onChange={(e) => handleBrightnessChange(parseInt(e.target.value, 10))}
-                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-zinc-800 rounded-lg appearance-none"
+                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-line-strong rounded-lg appearance-none"
                 />
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-zinc-400 flex items-center gap-1.5">
+                  <span className="text-ink-soft flex items-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-cyan-400" /> Effect Speed
                   </span>
                   <span className="font-mono text-cyan-400 font-semibold">
@@ -484,11 +484,11 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   step="1"
                   value={rgbState.speed}
                   onChange={(e) => handleSpeedChange(parseInt(e.target.value, 10))}
-                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-zinc-800 rounded-lg appearance-none"
+                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-line-strong rounded-lg appearance-none"
                 />
               </div>
 
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-ink-mute">
                 Slider changes apply to the current hardware effect. Connect over USB for software
                 animations and the full painter.
               </p>
@@ -497,13 +497,13 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
         ) : (
         <>
         {/* Sub-Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2 bg-[#0e0e0e] border border-[#222222] rounded-2xl p-3">
+        <div className="flex flex-wrap items-center gap-2 bg-panel border border-line rounded-2xl p-3">
           <button
             onClick={() => setActiveTab('effects')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
               activeTab === 'effects'
-                ? 'bg-white text-black shadow-sm'
-                : 'text-zinc-400 hover:text-white hover:bg-[#181818]'
+                ? 'bg-primary text-primary-ink shadow-sm'
+                : 'text-ink-soft hover:text-ink hover:bg-raised'
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
@@ -514,8 +514,8 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
             onClick={() => setActiveTab('perKey')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
               activeTab === 'perKey'
-                ? 'bg-white text-black shadow-sm'
-                : 'text-zinc-400 hover:text-white hover:bg-[#181818]'
+                ? 'bg-primary text-primary-ink shadow-sm'
+                : 'text-ink-soft hover:text-ink hover:bg-raised'
             }`}
           >
             <Palette className="w-3.5 h-3.5" />
@@ -527,10 +527,10 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
             disabled={linkKind === 'wireless'}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
               linkKind === 'wireless'
-                ? 'text-zinc-600 cursor-not-allowed'
+                ? 'text-ink-mute cursor-not-allowed'
                 : activeTab === 'stream'
-                ? 'bg-white text-black shadow-sm'
-                : 'text-zinc-400 hover:text-white hover:bg-[#181818]'
+                ? 'bg-primary text-primary-ink shadow-sm'
+                : 'text-ink-soft hover:text-ink hover:bg-raised'
             }`}
           >
             <Flame className="w-3.5 h-3.5" />
@@ -542,7 +542,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
         </div>
 
         {linkKind === 'wireless' && (
-          <div className="mt-4 rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-[11px] text-cyan-200/80">
+          <div className="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-[11px] text-accent">
             Running over 2.4 GHz. Hardware effects, color palettes and static per-key colors are
             available. Software streaming requires the USB cable.
           </div>
@@ -564,8 +564,8 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                     onClick={() => setCategoryFilter(cat)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-all ${
                       categoryFilter === cat
-                        ? 'bg-zinc-800 text-white border border-zinc-700'
-                        : 'text-zinc-500 hover:text-zinc-300 hover:bg-[#141414]'
+                        ? 'bg-line-strong text-ink border border-line-strong'
+                        : 'text-ink-mute hover:text-ink hover:bg-raised'
                     }`}
                   >
                     {cat}
@@ -573,7 +573,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                 ))}
               </div>
 
-              <span className="text-[11px] text-zinc-500 font-mono">
+              <span className="text-[11px] text-ink-mute font-mono">
                 {filteredEffects.length} Effects Available
               </span>
             </div>
@@ -591,16 +591,16 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                     onClick={() => handleEffectSelect(effect)}
                     className={`group cursor-pointer rounded-xl p-3.5 border transition-all relative overflow-hidden flex flex-col justify-between h-24 ${
                       isSelected
-                        ? 'bg-[#181818] border-cyan-500/80 shadow-[0_0_15px_rgba(6,182,212,0.15)] ring-1 ring-cyan-500/50'
-                        : 'bg-[#121212] border-[#222222] hover:border-[#333333] hover:bg-[#161616]'
+                        ? 'bg-raised border-cyan-500/80 shadow-[0_0_15px_rgba(6,182,212,0.15)] ring-1 ring-cyan-500/50'
+                        : 'bg-panel border-line hover:border-line-strong hover:bg-raised'
                     }`}
                   >
                     <div className="flex items-start justify-between">
                       <div className="space-y-0.5">
-                        <span className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">
+                        <span className="text-xs font-bold text-ink group-hover:text-cyan-300 transition-colors">
                           {effect.name}
                         </span>
-                        <div className="text-[9px] uppercase font-mono text-zinc-500">
+                        <div className="text-[9px] uppercase font-mono text-ink-mute">
                           ID 0x{effect.id.toString(16).padStart(2, '0').toUpperCase()}
                         </div>
                       </div>
@@ -608,13 +608,13 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                       {isSelected ? (
                         <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#06b6d4]" />
                       ) : (
-                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-500">
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-chip border border-line-strong text-ink-mute">
                           {effect.category}
                         </span>
                       )}
                     </div>
 
-                    <p className="text-[10px] text-zinc-400 line-clamp-1 leading-tight">
+                    <p className="text-[10px] text-ink-soft line-clamp-1 leading-tight">
                       {effect.description}
                     </p>
                   </div>
@@ -626,11 +626,11 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
           {/* Right Column: Controls & Parameters */}
           <div className="space-y-6">
             {/* Dynamic Controls Card (Brightness, Speed, Colorfulness) */}
-            <div className="bg-[#101010] border border-[#222222] rounded-2xl p-5 space-y-5">
-              <div className="flex items-center justify-between pb-2 border-b border-[#1c1c1c]">
+            <div className="bg-panel border border-line rounded-2xl p-5 space-y-5">
+              <div className="flex items-center justify-between pb-2 border-b border-line-soft">
                 <div className="flex items-center gap-2">
                   <Sliders className="w-4 h-4 text-cyan-400" />
-                  <h3 className="text-sm font-bold text-white">Dynamics & Speed</h3>
+                  <h3 className="text-sm font-bold text-ink">Dynamics & Speed</h3>
                 </div>
 
                 <button
@@ -639,7 +639,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1.5 transition-all border ${
                     rgbState.effectId === 0
                       ? 'bg-red-500/20 text-red-400 border-red-500/40'
-                      : 'bg-[#181818] text-zinc-400 border-[#2a2a2a] hover:text-white hover:bg-[#222222]'
+                      : 'bg-raised text-ink-soft border-line-strong hover:text-ink hover:bg-chip'
                   }`}
                 >
                   <Power className="w-3 h-3" />
@@ -650,7 +650,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
               {/* Brightness Slider */}
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-zinc-400 flex items-center gap-1.5">
+                  <span className="text-ink-soft flex items-center gap-1.5">
                     <Sun className="w-3.5 h-3.5 text-amber-400" /> Brightness
                   </span>
                   <span className="font-mono text-cyan-400 font-semibold">
@@ -664,9 +664,9 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   step="1"
                   value={rgbState.brightness || 4}
                   onChange={(e) => handleBrightnessChange(parseInt(e.target.value, 10))}
-                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-zinc-800 rounded-lg appearance-none"
+                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-line-strong rounded-lg appearance-none"
                 />
-                <div className="flex justify-between text-[10px] text-zinc-600 font-mono">
+                <div className="flex justify-between text-[10px] text-ink-mute font-mono">
                   <span>Level 1 (25%)</span>
                   <span>Level 2 (50%)</span>
                   <span>Level 3 (75%)</span>
@@ -677,7 +677,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
               {/* Speed Slider */}
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-zinc-400 flex items-center gap-1.5">
+                  <span className="text-ink-soft flex items-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-cyan-400" /> Effect Speed
                   </span>
                   <span className="font-mono text-cyan-400 font-semibold">
@@ -691,9 +691,9 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   step="1"
                   value={rgbState.speed}
                   onChange={(e) => handleSpeedChange(parseInt(e.target.value, 10))}
-                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-zinc-800 rounded-lg appearance-none"
+                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-line-strong rounded-lg appearance-none"
                 />
-                <div className="flex justify-between text-[10px] text-zinc-600 font-mono">
+                <div className="flex justify-between text-[10px] text-ink-mute font-mono">
                   <span>Slow</span>
                   <span>Normal</span>
                   <span>Fast</span>
@@ -702,10 +702,10 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
               </div>
 
               {/* Spectrum / Colorful Toggle */}
-              <div className="flex items-center justify-between pt-2 border-t border-[#1c1c1c]">
+              <div className="flex items-center justify-between pt-2 border-t border-line-soft">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-zinc-200 block">
+                    <span className="text-xs font-semibold text-ink block">
                       Spectrum / Random Multi-Color
                     </span>
                     {activeEffectObj?.hasColor === false ? (
@@ -722,7 +722,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-zinc-500">
+                  <span className="text-[10px] text-ink-mute">
                     {activeEffectObj?.hasColor === false
                       ? 'This hardware effect only supports rainbow colors'
                       : 'Toggle between animated spectrum and single chosen color'}
@@ -733,10 +733,10 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   disabled={activeEffectObj?.hasColor === false}
                   className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
                     activeEffectObj?.hasColor === false
-                      ? 'bg-zinc-800 opacity-50 cursor-not-allowed'
+                      ? 'bg-line-strong opacity-50 cursor-not-allowed'
                       : rgbState.colorful
                       ? 'bg-cyan-500'
-                      : 'bg-zinc-800'
+                      : 'bg-line-strong'
                   }`}
                 >
                   <div
@@ -749,16 +749,16 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
             </div>
 
             {/* Base Color Palette Card */}
-            <div className="bg-[#101010] border border-[#222222] rounded-2xl p-5 space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-[#1c1c1c]">
+            <div className="bg-panel border border-line rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-line-soft">
                 <div className="flex items-center gap-2">
                   <Palette className="w-4 h-4 text-pink-400" />
-                  <h3 className="text-sm font-bold text-white">
+                  <h3 className="text-sm font-bold text-ink">
                     {activeEffectObj?.name || `Effect #${rgbState.effectId}`} Color
                   </h3>
                 </div>
                 {!rgbState.colorful ? (
-                  <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded-full flex items-center gap-1.5">
+                  <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full flex items-center gap-1.5">
                     <span
                       className="w-2 h-2 rounded-full shadow-[0_0_6px_currentColor]"
                       style={{ backgroundColor: rgbState.staticColor }}
@@ -766,7 +766,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                     Active Color
                   </span>
                 ) : (
-                  <span className="text-[10px] font-mono text-zinc-500 bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] font-mono text-ink-mute bg-chip border border-line-strong px-2 py-0.5 rounded-full">
                     Spectrum Active
                   </span>
                 )}
@@ -791,8 +791,8 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                       title={`${preset.label} (${preset.hex})`}
                       className={`w-full aspect-square rounded-xl transition-all relative group flex items-center justify-center border hover:scale-105 ${
                         isMatch
-                          ? 'border-white ring-2 ring-white/30 shadow-lg'
-                          : 'border-white/10 hover:border-white/40'
+                          ? 'border-ink ring-2 ring-ink/30 shadow-lg'
+                          : 'border-line-strong/30 hover:border-ink/40'
                       }`}
                       style={{ backgroundColor: preset.hex }}
                     >
@@ -823,7 +823,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   onKeyDown={handleHexKeyDown}
                   placeholder="#00E5FF"
                   maxLength={7}
-                  className="bg-[#161616] border border-[#2c2c2c] rounded-xl px-3 py-2 text-xs font-mono text-zinc-200 flex-1 uppercase focus:border-cyan-500 outline-none"
+                  className="bg-raised border border-line-strong rounded-xl px-3 py-2 text-xs font-mono text-ink flex-1 uppercase focus:border-cyan-500 outline-none"
                 />
               </div>
             </div>
@@ -837,10 +837,10 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
       {activeTab === 'perKey' && (
         <div className="space-y-6">
           {/* Tool Palette Bar */}
-          <div className="bg-[#101010] border border-[#222222] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-panel border border-line rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
             {/* Brush Color Picker */}
             <div className="flex items-center gap-3">
-              <span className="text-xs text-zinc-400 font-semibold">Active Brush:</span>
+              <span className="text-xs text-ink-soft font-semibold">Active Brush:</span>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -848,13 +848,13 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   onChange={(e) => setBrushColor(e.target.value)}
                   className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0"
                 />
-                <span className="font-mono text-xs text-zinc-300 uppercase px-2 py-1 bg-[#181818] border border-[#2a2a2a] rounded-lg">
+                <span className="font-mono text-xs text-ink uppercase px-2 py-1 bg-raised border border-line-strong rounded-lg">
                   {brushColor}
                 </span>
               </div>
 
               {/* Quick Swatches */}
-              <div className="flex items-center gap-1.5 ml-2 border-l border-[#222222] pl-3">
+              <div className="flex items-center gap-1.5 ml-2 border-l border-line pl-3">
                 {COLOR_PRESETS.slice(0, 6).map((preset) => (
                   <button
                     key={preset.hex}
@@ -862,7 +862,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                     style={{ backgroundColor: preset.hex }}
                     className={`w-6 h-6 rounded-lg transition-transform hover:scale-110 ${
                       brushColor.toLowerCase() === preset.hex.toLowerCase()
-                        ? 'ring-2 ring-white scale-105'
+                        ? 'ring-2 ring-ink scale-105'
                         : ''
                     }`}
                   />
@@ -874,28 +874,28 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
             <div className="flex items-center gap-2">
               <button
                 onClick={handleFillAll}
-                className="px-3 py-1.5 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-semibold text-zinc-300 hover:text-white transition-all"
+                className="px-3 py-1.5 rounded-xl bg-raised hover:bg-chip border border-line-strong text-xs font-semibold text-ink hover:text-ink transition-all"
               >
                 Fill All
               </button>
 
               <button
                 onClick={handleGamerPreset}
-                className="px-3 py-1.5 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-all"
+                className="px-3 py-1.5 rounded-xl bg-raised hover:bg-chip border border-line-strong text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-all"
               >
                 WASD Gamer Map
               </button>
 
               <button
                 onClick={handleRainbowGradient}
-                className="px-3 py-1.5 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-semibold text-amber-400 hover:text-amber-300 transition-all"
+                className="px-3 py-1.5 rounded-xl bg-raised hover:bg-chip border border-line-strong text-xs font-semibold text-amber-400 hover:text-amber-300 transition-all"
               >
                 Rainbow Spectrum
               </button>
 
               <button
                 onClick={handleClearAll}
-                className="px-3 py-1.5 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-semibold text-red-400 hover:text-red-300 transition-all flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-xl bg-raised hover:bg-chip border border-line-strong text-xs font-semibold text-red-400 hover:text-red-300 transition-all flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3 h-3" /> Clear
               </button>
@@ -910,18 +910,18 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
           </div>
 
           {saveStatus && (
-            <div className="px-4 py-2 bg-emerald-950/70 border border-emerald-800 text-emerald-300 rounded-xl text-xs font-semibold animate-pulse text-center">
+            <div className="px-4 py-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-semibold animate-pulse text-center">
               {saveStatus}
             </div>
           )}
 
           {/* Interactive Keyboard Canvas */}
-          <div className="bg-[#0b0b0b] border border-[#222222] rounded-2xl p-6 flex flex-col items-center justify-center space-y-4 shadow-2xl">
-            <div className="text-[11px] text-zinc-500 font-mono text-center">
+          <div className="bg-panel-2 border border-line rounded-2xl p-6 flex flex-col items-center justify-center space-y-4 shadow-2xl">
+            <div className="text-[11px] text-ink-mute font-mono text-center">
               Click any key below to paint it with the active brush color. Keys light up in real time.
             </div>
             {linkKind === 'wireless' && (
-              <div className="text-[10px] text-amber-300/80 font-mono text-center">
+              <div className="text-[10px] text-warning/90 font-mono text-center">
                 Per-key writes use the 2.4 GHz link and take about a second per update.
               </div>
             )}
@@ -984,7 +984,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                             {keyDef.label}
                           </span>
 
-                          <span className="text-[7px] font-mono text-zinc-500">
+                          <span className="text-[7px] font-mono text-ink-mute">
                             #{keyDef.matrixIdx}
                           </span>
                         </button>
@@ -1003,14 +1003,14 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
       {/* ========================================================================= */}
       {activeTab === 'stream' && (
         <div className="space-y-6">
-          <div className="bg-[#101010] border border-[#222222] rounded-2xl p-6 space-y-4">
+          <div className="bg-panel border border-line rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-ink flex items-center gap-2">
                   <Flame className="w-5 h-5 text-orange-400" />
                   Software-Driven Animation Engine
                 </h3>
-                <p className="text-xs text-zinc-400 max-w-xl">
+                <p className="text-xs text-ink-soft max-w-xl">
                   Stream high-framerate dynamic lighting frames directly to your keyboard via WebHID
                   Feature Reports (Dual Planar CMD 0x06 & Direct CMD 0x08 with automated keepalive heartbeat).
                 </p>
@@ -1060,19 +1060,19 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                     key={anim.id}
                     className={`rounded-2xl p-5 border transition-all space-y-3 flex flex-col justify-between ${
                       isActive
-                        ? 'bg-[#181818] border-orange-500/80 shadow-[0_0_20px_rgba(249,115,22,0.15)] ring-1 ring-orange-500/60'
-                        : 'bg-[#121212] border-[#222222] hover:border-[#333333]'
+                        ? 'bg-raised border-orange-500/80 shadow-[0_0_20px_rgba(249,115,22,0.15)] ring-1 ring-orange-500/60'
+                        : 'bg-panel border-line hover:border-line-strong'
                     }`}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold text-white">{anim.title}</span>
+                        <span className="text-sm font-bold text-ink">{anim.title}</span>
                         <div
                           className="w-2.5 h-2.5 rounded-full"
                           style={{ backgroundColor: anim.color }}
                         />
                       </div>
-                      <p className="text-[11px] text-zinc-400 leading-snug">{anim.desc}</p>
+                      <p className="text-[11px] text-ink-soft leading-snug">{anim.desc}</p>
                     </div>
 
                     <button
@@ -1084,7 +1084,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                       className={`w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                         isActive
                           ? 'bg-orange-500 hover:bg-orange-400 text-black'
-                          : 'bg-[#1e1e1e] hover:bg-[#282828] text-white border border-[#333333]'
+                          : 'bg-raised hover:bg-raised text-ink border border-line-strong'
                       }`}
                     >
                       {isActive ? 'Active Streaming' : 'Launch Animation'}

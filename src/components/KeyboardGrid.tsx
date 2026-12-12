@@ -71,15 +71,15 @@ export const KeyboardGrid: React.FC<KeyboardGridProps> = ({
                     onClick={() => onSelectKey(keyDef.matrixIdx)}
                   >
                     <div
-                      className={`w-10 h-10 rounded-full bg-[#181818] border border-[#2a2a2a] group-hover:border-zinc-400 flex items-center justify-center transition-all ${
+                      className={`w-10 h-10 rounded-full bg-raised border border-line-strong group-hover:border-ink-soft flex items-center justify-center transition-all ${
                         isPressed
-                          ? 'border-cyan-400 bg-[#162433] scale-95 shadow-[0_0_15px_#06b6d4]'
+                          ? 'border-cyan-400 bg-accent-soft scale-95 shadow-[0_0_15px_#06b6d4]'
                           : isSelected
-                          ? 'border-white bg-[#222222] shadow-md'
+                          ? 'border-ink bg-chip shadow-md'
                           : ''
                       }`}
                     >
-                      <div className="w-2.5 h-2.5 rounded-full bg-zinc-400" />
+                      <div className="w-2.5 h-2.5 rounded-full bg-ink-soft" />
                     </div>
                   </div>
                 );
@@ -119,19 +119,19 @@ export const KeyboardGrid: React.FC<KeyboardGridProps> = ({
                       ? 'modified'
                       : isFnKey
                       ? 'fn-key'
-                      : 'text-zinc-200'
+                      : 'text-ink'
                   }`}
                 >
                   <div className="w-full flex items-center justify-between">
                     <span className="text-[10px] font-bold tracking-tight truncate leading-none">
                       {displayLabel}
                     </span>
-                    <span className="text-[7px] font-mono text-zinc-500">
+                    <span className="text-[7px] font-mono text-ink-mute">
                       #{keyDef.matrixIdx}
                     </span>
                   </div>
 
-                  <div className="w-full truncate text-[8px] font-mono text-zinc-400 leading-none">
+                  <div className="w-full truncate text-[8px] font-mono text-ink-soft leading-none">
                     {isModified ? (
                       <span className="text-amber-400 font-semibold truncate block">{currentUsageLabel}</span>
                     ) : (

@@ -45,7 +45,7 @@ export const FnWinRepairWidget: React.FC<FnWinRepairWidgetProps> = ({ onRefresh 
   };
 
   return (
-    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-5">
+    <div className="bg-panel border border-line rounded-2xl p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400">
@@ -55,7 +55,7 @@ export const FnWinRepairWidget: React.FC<FnWinRepairWidgetProps> = ({ onRefresh 
             <div className="text-[10px] font-mono tracking-widest text-amber-400 uppercase font-medium">
               HARDWARE REPAIR TOOLKIT
             </div>
-            <h3 className="text-base font-bold text-white mt-0.5">Fn & Windows Key Quick Repair</h3>
+            <h3 className="text-base font-bold text-ink mt-0.5">Fn & Windows Key Quick Repair</h3>
           </div>
         </div>
         <span className="text-[10px] font-mono px-2.5 py-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
@@ -63,7 +63,7 @@ export const FnWinRepairWidget: React.FC<FnWinRepairWidgetProps> = ({ onRefresh 
         </span>
       </div>
 
-      <p className="text-xs text-zinc-400 leading-relaxed">
+      <p className="text-xs text-ink-soft leading-relaxed">
         Quick solutions for common AULA F75 Fn/Win issues (accidental Win Lock, corrupted Fn key, or Mac mode swaps).
       </p>
 
@@ -71,61 +71,61 @@ export const FnWinRepairWidget: React.FC<FnWinRepairWidgetProps> = ({ onRefresh 
         {/* Fix 1: Unlock Windows Key */}
         <button
           onClick={handleFixWinKey}
-          className="p-4 rounded-xl bg-[#161616] hover:bg-[#1f1f1f] border border-[#262626] hover:border-amber-500/40 text-left transition-all space-y-2 group"
+          className="p-4 rounded-xl bg-raised hover:bg-raised border border-line-strong hover:border-amber-500/40 text-left transition-all space-y-2 group"
         >
           <div className="flex items-center justify-between">
-            <span className="font-bold text-xs text-white group-hover:text-amber-300 flex items-center gap-1.5">
+            <span className="font-bold text-xs text-ink group-hover:text-amber-300 flex items-center gap-1.5">
               <Command className="w-3.5 h-3.5 text-amber-400" />
               Reset Win Key
             </span>
-            <span className="text-[10px] font-mono text-zinc-500">Matrix #11</span>
+            <span className="text-[10px] font-mono text-ink-mute">Matrix #11</span>
           </div>
-          <p className="text-[11px] text-zinc-400 leading-tight">
-            Resets Windows key mapping to Left Win (<span className="font-mono text-white">0xE3</span>).
+          <p className="text-[11px] text-ink-soft leading-tight">
+            Resets Windows key mapping to Left Win (<span className="font-mono text-ink">0xE3</span>).
           </p>
         </button>
 
         {/* Fix 2: Restore Fn Key */}
         <button
           onClick={handleRestoreFnKey}
-          className="p-4 rounded-xl bg-[#161616] hover:bg-[#1f1f1f] border border-[#262626] hover:border-amber-500/40 text-left transition-all space-y-2 group"
+          className="p-4 rounded-xl bg-raised hover:bg-raised border border-line-strong hover:border-amber-500/40 text-left transition-all space-y-2 group"
         >
           <div className="flex items-center justify-between">
-            <span className="font-bold text-xs text-white group-hover:text-amber-300 flex items-center gap-1.5">
+            <span className="font-bold text-xs text-ink group-hover:text-amber-300 flex items-center gap-1.5">
               <Key className="w-3.5 h-3.5 text-indigo-400" />
               Restore Fn Key
             </span>
-            <span className="text-[10px] font-mono text-zinc-500">Matrix #53</span>
+            <span className="text-[10px] font-mono text-ink-mute">Matrix #53</span>
           </div>
-          <p className="text-[11px] text-zinc-400 leading-tight">
-            Surgically restores physical Fn key to <span className="font-mono text-white">13 00 00 00</span>.
+          <p className="text-[11px] text-ink-soft leading-tight">
+            Surgically restores physical Fn key to <span className="font-mono text-ink">13 00 00 00</span>.
           </p>
         </button>
 
         {/* Fix 3: Reset Win/Alt Swaps */}
         <button
           onClick={handleResetWinAlt}
-          className="p-4 rounded-xl bg-[#161616] hover:bg-[#1f1f1f] border border-[#262626] hover:border-amber-500/40 text-left transition-all space-y-2 group"
+          className="p-4 rounded-xl bg-raised hover:bg-raised border border-line-strong hover:border-amber-500/40 text-left transition-all space-y-2 group"
         >
           <div className="flex items-center justify-between">
-            <span className="font-bold text-xs text-white group-hover:text-amber-300 flex items-center gap-1.5">
+            <span className="font-bold text-xs text-ink group-hover:text-amber-300 flex items-center gap-1.5">
               <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
               Reset Win & Alt Defaults
             </span>
-            <span className="text-[10px] font-mono text-zinc-500">#11 & #17</span>
+            <span className="text-[10px] font-mono text-ink-mute">#11 & #17</span>
           </div>
-          <p className="text-[11px] text-zinc-400 leading-tight">
+          <p className="text-[11px] text-ink-soft leading-tight">
             Resets both Win and Left Alt to standard factory mappings.
           </p>
         </button>
       </div>
 
       {/* Hardware Shortcut Tips */}
-      <div className="bg-[#0d0d0d] border border-[#1a1a1a] rounded-xl p-3.5 flex items-center justify-between text-[11px] text-zinc-400">
+      <div className="bg-panel-2 border border-line-soft rounded-xl p-3.5 flex items-center justify-between text-[11px] text-ink-soft">
         <div className="flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
           <span>
-            <strong className="text-zinc-200">Hardware Shortcut Guides:</strong>
+            <strong className="text-ink">Hardware Shortcut Guides:</strong>
             <br />
             &bull; <span className="font-mono text-amber-300">Fn + Win</span> = Toggle Windows Key Lock ON/OFF.
             <br />
@@ -135,7 +135,7 @@ export const FnWinRepairWidget: React.FC<FnWinRepairWidgetProps> = ({ onRefresh 
       </div>
 
       {statusMsg && (
-        <div className="p-3 rounded-lg bg-[#141414] border border-[#222222] text-xs font-mono text-emerald-400">
+        <div className="p-3 rounded-lg bg-raised border border-line text-xs font-mono text-emerald-400">
           {statusMsg}
         </div>
       )}

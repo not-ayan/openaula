@@ -83,16 +83,16 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
 
   if (selectedMatrixIdx === null) {
     return (
-      <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 flex flex-col items-center justify-center min-h-[220px]">
-        <div className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase mb-1">
+      <div className="bg-panel border border-line rounded-2xl p-6 flex flex-col items-center justify-center min-h-[220px]">
+        <div className="text-[10px] font-mono tracking-widest text-ink-mute uppercase mb-1">
           KEYMAP &amp; SHORTCUT INSPECTOR
         </div>
-        <h3 className="text-base font-bold text-white mb-1">No Physical Key Selected</h3>
-        <p className="text-xs text-zinc-400 max-w-sm text-center">
+        <h3 className="text-base font-bold text-ink mb-1">No Physical Key Selected</h3>
+        <p className="text-xs text-ink-soft max-w-sm text-center">
           Click any key on the physical keyboard layout above to remap it to a single key or a custom key combination/shortcut.
         </p>
 
-        <div className="mt-4 pt-3 border-t border-[#1c1c1c] flex items-center gap-3">
+        <div className="mt-4 pt-3 border-t border-line-soft flex items-center gap-3">
           <button
             onClick={onSwapWinAlt}
             className="btn-segment-inactive px-4 py-2 rounded-lg text-xs font-semibold"
@@ -157,27 +157,27 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
   };
 
   return (
-    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-6">
+    <div className="bg-panel border border-line rounded-2xl p-6 space-y-6">
       {/* Card Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <div className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase font-medium">
+          <div className="text-[10px] font-mono tracking-widest text-ink-mute uppercase font-medium">
             KEYMAP &amp; SHORTCUT INSPECTOR
           </div>
-          <h2 className="text-xl font-bold text-white mt-0.5">
+          <h2 className="text-xl font-bold text-ink mt-0.5">
             Physical Key {keyDef ? keyDef.label : `#${selectedMatrixIdx}`}
           </h2>
           <div className="flex flex-wrap items-center gap-2 mt-2">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-ink-mute">
               Layer
             </span>
-            <div className="flex items-center bg-[#161616] border border-[#2a2a2a] rounded-lg p-1">
+            <div className="flex items-center bg-raised border border-line-strong rounded-lg p-1">
               <button
                 onClick={() => onSelectLayer(0)}
                 className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-all ${
                   layer === 0
-                    ? 'bg-white text-black'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-primary text-primary-ink'
+                    : 'text-ink-soft hover:text-ink'
                 }`}
               >
                 Base layer
@@ -192,15 +192,15 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
                 }
                 className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
                   layer === 1
-                    ? 'bg-white text-black'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-primary text-primary-ink'
+                    : 'text-ink-soft hover:text-ink'
                 }`}
               >
                 Fn layer
               </button>
             </div>
             {!canEditFnLayer && (
-              <span className="text-[10px] font-mono text-zinc-600">
+              <span className="text-[10px] font-mono text-ink-mute">
                 2.4 GHz only
               </span>
             )}
@@ -213,9 +213,9 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="bg-[#1a1a1a] border border-[#333333] text-white font-mono text-xs px-3 py-1.5 rounded-lg flex items-center gap-2">
+          <div className="bg-raised border border-line-strong text-ink font-mono text-xs px-3 py-1.5 rounded-lg flex items-center gap-2">
             <span>Matrix #{selectedMatrixIdx}</span>
-            <span className="text-zinc-500">|</span>
+            <span className="text-ink-mute">|</span>
             <span className="text-cyan-400 font-bold">{currentLabel}</span>
           </div>
           {isModified && (
@@ -229,7 +229,7 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
           {onResetAll && (
             <button
               onClick={onResetAll}
-              className="text-xs text-zinc-400 hover:text-white font-mono font-medium px-2 py-1 rounded bg-[#181818] border border-[#2a2a2a] hover:border-[#383838] transition-all"
+              className="text-xs text-ink-soft hover:text-ink font-mono font-medium px-2 py-1 rounded bg-raised border border-line-strong hover:border-line-strong transition-all"
             >
               Reset All
             </button>
@@ -238,13 +238,13 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
       </div>
 
       {/* Mode Switcher Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#1c1c1c] pb-3">
+      <div className="flex items-center gap-2 border-b border-line-soft pb-3">
         <button
           onClick={() => setRemapMode('single')}
           className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
             remapMode === 'single'
-              ? 'bg-white text-black shadow-md'
-              : 'bg-[#161616] text-zinc-400 hover:text-white hover:bg-[#1f1f1f]'
+              ? 'bg-primary text-primary-ink shadow-md'
+              : 'bg-raised text-ink-soft hover:text-ink hover:bg-raised'
           }`}
         >
           Single Key Remap
@@ -253,8 +253,8 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
           onClick={() => setRemapMode('shortcut')}
           className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
             remapMode === 'shortcut'
-              ? 'bg-white text-black shadow-md'
-              : 'bg-[#161616] text-zinc-400 hover:text-white hover:bg-[#1f1f1f]'
+              ? 'bg-primary text-primary-ink shadow-md'
+              : 'bg-raised text-ink-soft hover:text-ink hover:bg-raised'
           }`}
         >
           ⚡ Custom Shortcut / Combo
@@ -263,8 +263,8 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
           onClick={() => setRemapMode('presets')}
           className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
             remapMode === 'presets'
-              ? 'bg-white text-black shadow-md'
-              : 'bg-[#161616] text-zinc-400 hover:text-white hover:bg-[#1f1f1f]'
+              ? 'bg-primary text-primary-ink shadow-md'
+              : 'bg-raised text-ink-soft hover:text-ink hover:bg-raised'
           }`}
         >
           🚀 Preset Shortcuts
@@ -294,7 +294,7 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
               placeholder="Search usage..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-[#181818] border border-[#2a2a2a] rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400 w-40"
+              className="bg-raised border border-line-strong rounded-lg px-3 py-1.5 text-xs text-ink placeholder-ink-mute focus:outline-none focus:border-accent w-40"
             />
           </div>
 
@@ -308,12 +308,12 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
                   onClick={() => setSelectedUsage(item.usage)}
                   className={`p-3 rounded-lg border text-left transition-all flex flex-col justify-between h-14 ${
                     isSelected
-                      ? 'bg-[#1f1f1f] border-white text-white shadow-md'
-                      : 'bg-[#161616] border-[#242424] text-zinc-300 hover:border-zinc-500 hover:bg-[#1a1a1a]'
+                      ? 'bg-raised border-ink text-ink shadow-md'
+                      : 'bg-raised border-line-strong text-ink hover:border-ink-mute hover:bg-raised'
                   }`}
                 >
                   <span className="text-xs font-bold truncate">{item.label}</span>
-                  <span className="text-[10px] font-mono text-zinc-500">
+                  <span className="text-[10px] font-mono text-ink-mute">
                     0x{item.usage.toString(16).toUpperCase().padStart(2, '0')}
                   </span>
                 </button>
@@ -321,16 +321,16 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
             })}
           </div>
 
-          <div className="flex items-center justify-between pt-4 border-t border-[#1c1c1c]">
-            <div className="text-xs font-mono text-zinc-500">
+          <div className="flex items-center justify-between pt-4 border-t border-line-soft">
+            <div className="text-xs font-mono text-ink-mute">
               Target: Key {keyDef?.label} &rarr; New Usage:{' '}
-              <span className="text-white font-bold">{getUsageLabel(selectedUsage ?? currentUsage)}</span>
+              <span className="text-ink font-bold">{getUsageLabel(selectedUsage ?? currentUsage)}</span>
             </div>
 
             <button
               onClick={handleApplySingle}
               disabled={selectedUsage === null || selectedUsage === currentUsage}
-              className="bg-white hover:bg-zinc-200 text-black font-bold px-6 py-2.5 rounded-lg text-xs disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-md"
+              className="bg-primary hover:bg-primary/90 text-primary-ink font-bold px-6 py-2.5 rounded-lg text-xs disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-md"
             >
               Apply Key Remap
             </button>
@@ -341,56 +341,56 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
       {/* MODE 2: Custom Shortcut Builder */}
       {remapMode === 'shortcut' && (
         <div className="space-y-6">
-          <div className="bg-[#161616] border border-[#262626] rounded-xl p-4 space-y-4">
-            <div className="text-xs font-semibold text-zinc-300 uppercase tracking-wider font-mono">
+          <div className="bg-raised border border-line-strong rounded-xl p-4 space-y-4">
+            <div className="text-xs font-semibold text-ink uppercase tracking-wider font-mono">
               1. Select Modifiers (Hold Together)
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <label className="flex items-center gap-2.5 bg-[#1f1f1f] p-3 rounded-lg border border-[#333] cursor-pointer hover:border-cyan-500/50 transition-all">
+              <label className="flex items-center gap-2.5 bg-raised p-3 rounded-lg border border-line-strong cursor-pointer hover:border-cyan-500/50 transition-all">
                 <input
                   type="checkbox"
                   checked={modLCtrl}
                   onChange={(e) => setModLCtrl(e.target.checked)}
                   className="w-4 h-4 rounded accent-cyan-400"
                 />
-                <span className="text-xs font-mono font-bold text-white">Left Ctrl</span>
+                <span className="text-xs font-mono font-bold text-ink">Left Ctrl</span>
               </label>
 
-              <label className="flex items-center gap-2.5 bg-[#1f1f1f] p-3 rounded-lg border border-[#333] cursor-pointer hover:border-cyan-500/50 transition-all">
+              <label className="flex items-center gap-2.5 bg-raised p-3 rounded-lg border border-line-strong cursor-pointer hover:border-cyan-500/50 transition-all">
                 <input
                   type="checkbox"
                   checked={modLShift}
                   onChange={(e) => setModLShift(e.target.checked)}
                   className="w-4 h-4 rounded accent-cyan-400"
                 />
-                <span className="text-xs font-mono font-bold text-white">Left Shift</span>
+                <span className="text-xs font-mono font-bold text-ink">Left Shift</span>
               </label>
 
-              <label className="flex items-center gap-2.5 bg-[#1f1f1f] p-3 rounded-lg border border-[#333] cursor-pointer hover:border-cyan-500/50 transition-all">
+              <label className="flex items-center gap-2.5 bg-raised p-3 rounded-lg border border-line-strong cursor-pointer hover:border-cyan-500/50 transition-all">
                 <input
                   type="checkbox"
                   checked={modLAlt}
                   onChange={(e) => setModLAlt(e.target.checked)}
                   className="w-4 h-4 rounded accent-cyan-400"
                 />
-                <span className="text-xs font-mono font-bold text-white">Left Alt</span>
+                <span className="text-xs font-mono font-bold text-ink">Left Alt</span>
               </label>
 
-              <label className="flex items-center gap-2.5 bg-[#1f1f1f] p-3 rounded-lg border border-[#333] cursor-pointer hover:border-cyan-500/50 transition-all">
+              <label className="flex items-center gap-2.5 bg-raised p-3 rounded-lg border border-line-strong cursor-pointer hover:border-cyan-500/50 transition-all">
                 <input
                   type="checkbox"
                   checked={modLWin}
                   onChange={(e) => setModLWin(e.target.checked)}
                   className="w-4 h-4 rounded accent-cyan-400"
                 />
-                <span className="text-xs font-mono font-bold text-white">Win / Cmd</span>
+                <span className="text-xs font-mono font-bold text-ink">Win / Cmd</span>
               </label>
             </div>
           </div>
 
-          <div className="bg-[#161616] border border-[#262626] rounded-xl p-4 space-y-3">
-            <div className="text-xs font-semibold text-zinc-300 uppercase tracking-wider font-mono">
+          <div className="bg-raised border border-line-strong rounded-xl p-4 space-y-3">
+            <div className="text-xs font-semibold text-ink uppercase tracking-wider font-mono">
               2. Select Trigger Key
             </div>
 
@@ -398,7 +398,7 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
               <select
                 value={shortcutKeyUsage}
                 onChange={(e) => setShortcutKeyUsage(Number(e.target.value))}
-                className="bg-[#1f1f1f] border border-[#333] rounded-lg px-4 py-2 text-sm text-white font-mono focus:outline-none focus:border-cyan-400 flex-1"
+                className="bg-raised border border-line-strong rounded-lg px-4 py-2 text-sm text-ink font-mono focus:outline-none focus:border-cyan-400 flex-1"
               >
                 {HID_USAGES.filter((u) => u.usage !== 0x00 && u.category !== 'Modifiers').map((u) => (
                   <option key={u.usage + u.label} value={u.usage}>
@@ -410,12 +410,12 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
           </div>
 
           {/* Live Shortcut Preview */}
-          <div className="bg-cyan-950/20 border border-cyan-500/30 rounded-xl p-4 flex items-center justify-between">
+          <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-xl p-4 flex items-center justify-between">
             <div>
               <div className="text-[10px] font-mono text-cyan-400 uppercase tracking-widest">
                 Shortcut Preview
               </div>
-              <div className="text-lg font-bold font-mono text-white mt-1">
+              <div className="text-lg font-bold font-mono text-ink mt-1">
                 {formatComboLabel(encodeComboBytes(getModBitmask(), shortcutKeyUsage))}
               </div>
             </div>
@@ -433,9 +433,9 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
       {/* MODE 3: Preset Shortcuts */}
       {remapMode === 'presets' && (
         <div className="space-y-4">
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-ink-soft">
             Click any common productivity shortcut to map it directly to key{' '}
-            <span className="text-white font-bold">{keyDef?.label}</span>:
+            <span className="text-ink font-bold">{keyDef?.label}</span>:
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-60 overflow-y-auto pr-1">
@@ -443,12 +443,12 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
               <button
                 key={preset.label}
                 onClick={() => handleApplyPreset(preset.modifiers, preset.key)}
-                className="p-3 bg-[#161616] border border-[#242424] hover:border-cyan-500/60 hover:bg-[#1e1e1e] rounded-xl text-left transition-all flex flex-col justify-between group"
+                className="p-3 bg-raised border border-line-strong hover:border-cyan-500/60 hover:bg-raised rounded-xl text-left transition-all flex flex-col justify-between group"
               >
-                <div className="text-xs font-bold text-white group-hover:text-cyan-400 transition-colors">
+                <div className="text-xs font-bold text-ink group-hover:text-cyan-400 transition-colors">
                   {preset.label}
                 </div>
-                <div className="text-[11px] font-mono text-zinc-400 mt-1 font-semibold">
+                <div className="text-[11px] font-mono text-ink-soft mt-1 font-semibold">
                   {preset.desc}
                 </div>
               </button>
