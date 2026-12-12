@@ -1,11 +1,14 @@
 import React from 'react';
 import { LayoutDashboard, ShieldAlert, Terminal, Palette } from 'lucide-react';
+import type { LinkKind } from '../services/transport';
 
 interface SidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   isConnected: boolean;
   deviceName: string;
+  linkKind: LinkKind | null;
+  battery: number | null;
   onConnect: () => void;
 }
 
@@ -14,6 +17,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setActiveTab,
   isConnected,
   deviceName,
+  linkKind,
+  battery,
   onConnect,
 }) => {
   const navItems = [
@@ -57,7 +62,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             <p className="text-[11px] text-zinc-400 pl-4 font-normal">
-              {isConnected ? 'AULA - Connected' : 'Click to Connect'}
+              {isConnected
+                ? `${linkKind === 'wireless' ? '2.4 GHz receiver' : 'USB wired'}${
+                    battery !== null ? ` · ${battery}%` : ''
+                  }`
+                : 'Click to Connect'}
             </p>
           </div>
         </div>

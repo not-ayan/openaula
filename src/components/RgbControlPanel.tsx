@@ -10,6 +10,7 @@ import {
   Check,
   Power,
   RefreshCw,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   AULA_RGB_EFFECTS,
@@ -20,12 +21,14 @@ import {
   type KeyDefinition,
 } from '../types/hid';
 import { rgbService } from '../services/rgbService';
+import type { LinkKind } from '../services/transport';
 
 interface RgbControlPanelProps {
   isConnected: boolean;
+  linkKind: LinkKind | null;
 }
 
-export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected }) => {
+export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, linkKind }) => {
   const [rgbState, setRgbState] = useState<RgbConfigState>(rgbService.getState());
   const [activeTab, setActiveTab] = useState<'effects' | 'perKey' | 'stream'>('effects');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -230,6 +233,31 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected })
       : AULA_RGB_EFFECTS.filter((e) => e.category === categoryFilter);
 
   const activeEffectObj = AULA_RGB_EFFECTS.find((e) => e.id === rgbState.effectId);
+
+  if (isConnected && linkKind === 'wireless') {
+    return (
+      <div className="space-y-6">
+        <div className="bg-[#0e0e0e] border border-amber-900/60 rounded-2xl p-6 space-y-3 shadow-xl">
+          <div className="flex items-center gap-2 text-amber-300">
+            <AlertTriangle className="w-5 h-5" />
+            <h2 className="text-lg font-bold tracking-tight">RGB Studio needs a wired USB link</h2>
+          </div>
+          <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
+            The 2.4 GHz receiver uses a different lighting command set
+            (<span className="font-mono text-zinc-300">SET_LED</span> /{' '}
+            <span className="font-mono text-zinc-300">SET_COLORS</span> /{' '}
+            <span className="font-mono text-zinc-300">REALTIME 0x88</span>) than the wired
+            feature-report protocol this studio speaks. Lighting control is therefore disabled while
+            connected over the receiver.
+          </p>
+          <p className="text-xs text-zinc-500">
+            Key remapping, Fn/Win repair, matrix backups and the diff tool all work over 2.4 GHz.
+            Plug in the USB cable to control lighting.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

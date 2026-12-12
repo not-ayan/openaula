@@ -1,10 +1,20 @@
 import { parseKeyRecordUsage, encodeKeyRecordBytes, type KeyRecord } from '../types/hid';
+import {
+  HID_FILTERS,
+  createTransport,
+  pickControlDevice,
+  formatUsbId,
+  type KeyboardTransport,
+  type LinkKind,
+} from './transport';
 
 export interface WebHIDState {
   isConnected: boolean;
   deviceName: string;
   vendorId: string;
   productId: string;
+  linkKind: LinkKind | null;
+  battery: number | null;
   matrixData: Uint8Array | null;
   records: Map<number, KeyRecord>;
   modifiedCount: number;
@@ -26,9 +36,18 @@ export interface DiffEntry {
 
 class WebHIDController {
   private device: any = null;
+  private transport: KeyboardTransport | null = null;
   private listeners: ((state: Partial<WebHIDState>) => void)[] = [];
   private logs: string[] = [];
   private connectedBaseline: Uint8Array | null = null; // First read = baseline (no false positives)
+
+  public get linkKind(): LinkKind | null {
+    return this.transport?.kind ?? null;
+  }
+
+  public getDevice(): any {
+    return this.device;
+  }
 
   public log(msg: string) {
     const timestamp = new Date().toLocaleTimeString();
@@ -56,86 +75,104 @@ class WebHIDController {
         throw new Error('WebHID is not supported in this browser. Use Chrome, Edge, or Brave.');
       }
 
-      this.log('Checking existing authorized HID devices...');
-      let existing = await hidNav.getDevices();
-      let matched = existing.find((d: any) => d.vendorId === 0x258A && d.productId === 0x010C);
+      this.log('Checking existing authorized HID devices (USB 0x258A:0x010C / 2.4 GHz 0x3554:0xFA09)...');
+      const existing = await hidNav.getDevices();
+      let matched = pickControlDevice(existing);
 
       if (!matched) {
-        this.log('Requesting HID device picker (VID: 0x258A, PID: 0x010C)...');
-        const devices = await hidNav.requestDevice({
-          filters: [{ vendorId: 0x258A, productId: 0x010C }]
-        });
+        this.log('Requesting HID device picker (AULA F75 USB or 2.4 GHz receiver)...');
+        const devices = await hidNav.requestDevice({ filters: HID_FILTERS });
 
         if (!devices || devices.length === 0) {
           this.log('No device selected by user in picker.');
           return false;
         }
-        matched = devices[0];
+
+        // Granting one interface usually authorizes the whole physical device.
+        // Re-scan the authorized list so the vendor control collection is found
+        // even if the user picked the keyboard interface in the chooser.
+        const granted = await hidNav.getDevices();
+        matched = pickControlDevice([...devices, ...granted]);
       }
 
-      const allDevices = await hidNav.getDevices();
-      const targetDevs = allDevices.filter((d: any) => d.vendorId === 0x258A && d.productId === 0x010C);
-      
-      this.device = targetDevs.find((d: any) => 
-        (d.collections || []).some((c: any) => 
-          (c.featureReports || []).some((r: any) => r.reportId === 6)
-        )
-      ) || matched || targetDevs[0];
-
-      if (!this.device) {
-        throw new Error('No valid AULA F75 device found.');
+      if (!matched) {
+        throw new Error('The selected device is not a supported AULA F75 control interface (USB 0x258A:0x010C or 2.4 GHz 0x3554:0xFA09).');
       }
 
-      if (!this.device.opened) {
-        this.log('Opening WebHID interface...');
-        await this.device.open();
+      const transport = createTransport(matched);
+      if (!transport) {
+        throw new Error('No compatible transport found for the selected interface.');
       }
 
-      this.log(`Successfully opened ${this.device.productName || 'AULA F75 Mechanical Keyboard'}`);
-      
+      this.device = matched;
+      this.transport = transport;
+      this.connectedBaseline = null;
+
+      const usagePages = [
+        ...new Set(
+          (matched.collections || []).map((c: any) => `0x${(c.usagePage ?? 0).toString(16)}`),
+        ),
+      ].join(', ');
+      this.log(
+        `Control interface: ${(matched.collections || []).length} collection(s), usage pages [${usagePages || 'unknown'}].`,
+      );
+
+      this.log(
+        transport.kind === 'wireless'
+          ? 'Opening 2.4 GHz receiver control interface...'
+          : 'Opening USB WebHID interface...',
+      );
+      await transport.open();
+
+      const linkLabel = transport.kind === 'wireless' ? '2.4 GHz receiver' : 'USB cable';
+      this.log(`Successfully opened ${matched.productName || 'AULA F75'} over ${linkLabel}.`);
+
+      if (transport.kind === 'wireless') {
+        const online = await transport.isOnline();
+        if (!online) {
+          this.log('Keyboard is asleep. Press any key on the keyboard to wake it...');
+          const woke = await transport.waitOnline(6000, (elapsed) =>
+            this.log(`Still waiting for the keyboard to wake (${Math.round(elapsed / 1000)}s)...`),
+          );
+          if (!woke) {
+            this.log('Keyboard did not respond to the wake probe. You can press a key and refresh.');
+          }
+        }
+      }
+
+      const battery = await transport.readBattery();
+
       this.notify({
         isConnected: true,
-        deviceName: this.device.productName || 'AULA F75',
-        vendorId: '0x258A',
-        productId: '0x010C'
+        deviceName: matched.productName || (transport.kind === 'wireless' ? 'AULA F75 (2.4 GHz)' : 'AULA F75'),
+        vendorId: formatUsbId(transport.vendorId),
+        productId: formatUsbId(transport.productId),
+        linkKind: transport.kind,
+        battery,
       });
 
       await this.readMatrixData();
       return true;
     } catch (err: any) {
       this.log(`Connection error: ${err.message}`);
-      alert(`Connection failed: ${err.message}\n\nTips:\n1. Close official AULA software if running.\n2. Ensure keyboard is connected via USB cable.\n3. Re-plug USB cable and try again.`);
+      alert(
+        `Connection failed: ${err.message}\n\nTips:\n1. Close official AULA software if running.\n2. Connect via USB cable, or plug in the 2.4 GHz receiver and wake the keyboard with a keypress.\n3. Re-plug the device and try again.`,
+      );
       return false;
     }
   }
 
-  // Exact v1.2 readBase implementation (512 bytes)
+  // Read Table 0 (512 bytes) through the active transport.
   public async readBaseTable(): Promise<Uint8Array> {
-    if (!this.device || !this.device.opened) {
+    if (!this.transport) {
       throw new Error('Device not connected');
     }
-
-    const query = new Uint8Array(519);
-    query[0] = 0x83;
-    query[1] = 0;
-    query[2] = 0;
-    query[3] = 1; // 1 packet (Table 0 Base Table)
-    query[4] = 0; // Packet Index 0
-    query[5] = 0;
-    query[6] = 2; // 512 bytes
-
-    await this.device.sendFeatureReport(6, query);
-    await new Promise(r => setTimeout(r, 20));
-
-    const res = await this.device.receiveFeatureReport(6);
-    const data = new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
-    const base = (data[0] === 6 && data[1] === 0x83) ? 1 : 0;
-    return data.slice(base + 7, base + 519);
+    return this.transport.readBlock(0);
   }
 
-  // Exact v1.2 writeBase implementation (512 bytes)
+  // Write Table 0 (512 bytes) through the active transport.
   public async writeBaseTable(table0Data: Uint8Array): Promise<boolean> {
-    if (!this.device || !this.device.opened) {
+    if (!this.transport) {
       throw new Error('Device not connected');
     }
 
@@ -143,28 +180,38 @@ class WebHIDController {
       throw new Error('Table 0 data must be exactly 512 bytes');
     }
 
-    const query = new Uint8Array(519);
-    query[0] = 0x03; // Command SET
-    query[1] = 0;
-    query[2] = 0;
-    query[3] = 1; // 1 packet (Table 0 Base Table)
-    query[4] = 0; // Packet Index 0
-    query[5] = 0;
-    query[6] = 2; // 512 bytes
-    query.set(table0Data, 7);
-
-    await this.device.sendFeatureReport(6, query);
-    await new Promise(r => setTimeout(r, 30));
+    await this.transport.writeBlock(0, table0Data, (packet, total) => {
+      if (this.transport?.kind === 'wireless' && (packet === total || packet % 8 === 0)) {
+        this.log(`Wireless write progress: ${packet}/${total} packets acknowledged.`);
+      }
+    });
     return true;
   }
 
+  private async requireOnline(): Promise<void> {
+    if (this.transport?.kind === 'wireless') {
+      const online = await this.transport.isOnline();
+      if (!online) {
+        throw new Error('Keyboard is asleep over 2.4 GHz. Press any key on the keyboard and retry.');
+      }
+    }
+  }
+
   public async readMatrixData(): Promise<Uint8Array | null> {
-    if (!this.device || !this.device.opened) {
+    if (!this.transport) {
       this.log('Cannot read matrix: Device not connected');
       return null;
     }
 
     try {
+      if (this.transport.kind === 'wireless') {
+        const online = await this.transport.isOnline();
+        if (!online) {
+          this.log('Keyboard is asleep over 2.4 GHz. Press any key on the keyboard, then refresh.');
+          return null;
+        }
+      }
+
       this.log('Reading base 512-byte matrix table...');
       const baseTable = await this.readBaseTable();
 
@@ -213,13 +260,29 @@ class WebHIDController {
       const full1024 = new Uint8Array(1024);
       full1024.set(baseTable, 0);
 
+      // The wireless receiver exposes Table 1 (Fn / secondary layer) directly.
+      // The wired feature-report interface used by this app only returns Table 0.
+      if (this.transport.kind === 'wireless') {
+        try {
+          const layer1 = await this.transport.readBlock(1);
+          full1024.set(layer1, 512);
+          this.log('Secondary 512-byte table (Table 1) loaded over 2.4 GHz.');
+        } catch (err: any) {
+          this.log(`Table 1 read skipped: ${err.message}`);
+        }
+      }
+
       this.notify({
         matrixData: full1024,
         records,
         modifiedCount
       });
 
-      this.log(`Base table loaded: 512 bytes parsed. ${modifiedCount} modified key mappings.`);
+      this.log(
+        this.transport.kind === 'wireless'
+          ? `Matrix loaded over 2.4 GHz (Table 0 + Table 1, 1024 bytes). ${modifiedCount} modified key mappings.`
+          : `Base table loaded: 512 bytes parsed. ${modifiedCount} modified key mappings.`,
+      );
       return full1024;
     } catch (err: any) {
       this.log(`Read base matrix failed: ${err.message}`);
@@ -235,6 +298,7 @@ class WebHIDController {
     }
 
     try {
+      await this.requireOnline();
       this.log(`Reading current base table (readBase)...`);
       const base = await this.readBaseTable();
       const working = new Uint8Array(base);
@@ -277,6 +341,7 @@ class WebHIDController {
     }
 
     try {
+      await this.requireOnline();
       this.log(`Reading current base table (readBase)...`);
       const base = await this.readBaseTable();
       const working = new Uint8Array(base);

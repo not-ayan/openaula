@@ -1,7 +1,7 @@
 # AULA F75 WebHID Configurator & Diagnostic Toolkit
 https://openaula.vercel.app/
 
-An open-source browser-based WebHID configuration tool and reverse-engineered driver interface for the **AULA F75** 75% mechanical keyboard (Telink MCU / EVVision controller, VID `0x258A`, PID `0x010C`).
+An open-source browser-based WebHID configuration tool and reverse-engineered driver interface for the **AULA F75** 75% mechanical keyboard. It works over both the wired USB link (`0x258A:0x010C`, Telink/EVision controller) and the **2.4 GHz receiver** (`0x3554:0xFA09`, chunked vendor transport).
 
 This web application operates directly over USB via the W3C WebHID API. It allows inspection, remapping, custom shortcut binding, state backing up, differential matrix analysis, and surgical recovery of corrupted key mappings (specifically physical Fn key and Windows key locks) without requiring proprietary desktop drivers.
 
@@ -9,10 +9,19 @@ This web application operates directly over USB via the W3C WebHID API. It allow
 
 ## Technical Specifications & Protocol Architecture
 
-### USB Device Identification
-- **Vendor ID (VID):** `0x258A`
-- **Product ID (PID):** `0x010C`
-- **Interface:** WebHID Feature Reports on Report ID `6`
+### Supported Links & Device Identification
+
+The configurator supports both physical connection modes, with different underlying protocols:
+
+| Link | USB ID | Control interface | Transport |
+| :--- | :--- | :--- | :--- |
+| **Wired USB** | `0x258A:0x010C` | Feature Reports, Report ID `6` | 519-byte synchronous feature reports |
+| **2.4 GHz receiver** | `0x3554:0xFA09` | Vendor collection `usagePage 0xFF02`, Output Report ID `0x13` | 20-byte chunked output/input reports with per-packet ack |
+
+- **Vendor ID (wired):** `0x258A`
+- **Product ID (wired):** `0x010C`
+- **Vendor ID (receiver):** `0x3554`
+- **Product ID (receiver):** `0xFA09`
 
 ### WebHID Feature Report Packet Structure
 Communication with the keyboard controller is handled via 519-byte Feature Reports (Report ID `6`).
@@ -49,6 +58,22 @@ Byte 5: 0x00
 Byte 6: 0x02        (Block size = 512 bytes)
 Byte 7..518:        512 bytes of Table 0 matrix data
 ```
+
+#### 2.4 GHz Receiver Packet Structure
+
+The `0x3554:0xFA09` receiver exposes a vendor HID collection (`usagePage 0xFF02`, `usage 0x02`) and uses Output Report ID `0x13`. Transfers are chunked into 20-byte packets carrying 14 bytes of payload:
+
+```
+Byte 0: 0x13        (Report ID)
+Byte 1: Command     (0x01 SET_MATRIX, 0x41 GET_MATRIX, 0x07 GET_ONLINE, 0x4A GET_STATUS)
+Byte 2: Total packets
+Byte 3: Packet index
+Byte 4: Sub-command << 4 | payload length
+Byte 5..18: 14-byte payload chunk
+Byte 19: Checksum   (sum of bytes 0..18 mod 256)
+```
+
+Responses arrive asynchronously as Input Reports and must be matched back to the request by command + packet index. Every written packet is acknowledged individually; reads retry up to 3 times and writes up to 5 times with 100 ms backoff because the RF link is lossy. The keyboard can also be asleep, in which case `GET_ONLINE` returns `0` and the app prompts for a keypress before retrying.
 
 ---
 
@@ -143,6 +168,8 @@ Below is the verified mapping between physical keycaps and matrix indices:
 ---
 
 ## RGB Lighting Protocol & Architecture
+
+> The protocol described in this section applies to the **wired USB link** (`0x258A:0x010C`). The 2.4 GHz receiver exposes a different lighting command set (`SET_LED 0x04`, `SET_COLORS 0x02`, `SET_RGBTAB 0x09`, realtime `0x88`), which this app does not implement yet — the RGB studio is therefore disabled while connected over the receiver.
 
 The AULA F75 utilizes a SinoWealth/BYK controller with a dedicated hardware LED rendering engine capable of standalone hardware effects, persistent per-key profiles, and real-time software animation streaming.
 
@@ -252,7 +279,8 @@ aula-f75-web/
 │   │   ├── LogViewer.tsx         # Real-time WebHID telemetry & packet console
 │   │   └── LiveInputWidget.tsx   # Real-time keypress matrix detector
 │   ├── services/
-│   │   ├── webhid.ts             # WebHIDController class, Feature Report I/O & diffing
+│   │   ├── webhid.ts             # WebHIDController class, dual-link connect & state
+│   │   ├── transport.ts          # Wired feature-report + 2.4 GHz chunked transports
 │   │   ├── rgbService.ts         # SinoWealth RGB controller, planar encoder & animation engine
 │   │   └── inputManager.ts       # Central DOM keyboard event listener & state sync
 │   ├── types/
@@ -307,9 +335,12 @@ npm run build
 ## Usage Guide
 
 ### 1. Connecting the Device
-1. Connect your AULA F75 keyboard using its USB Type-C cable.
+1. Connect the keyboard either with its USB Type-C cable or through the 2.4 GHz receiver.
 2. Click **Connect HID** in the sidebar or overview panel.
-3. Select **AULA F75** (`VID: 0x258A, PID: 0x010C`) from the browser popup.
+3. Select the keyboard (wired `0x258A:0x010C`) or the receiver (wireless `0x3554:0xFA09`) from the browser popup.
+4. On a wireless link, wake the keyboard with a keypress if the app reports that it is asleep.
+
+> **Capabilities by link:** key remapping, Fn/Win repair, matrix dumps and the diff tool work over both links. The RGB studio currently requires the wired USB link, because the receiver uses a different lighting command set (`SET_LED` / `SET_COLORS` / `REALTIME`).
 
 ### 2. Key Remapping
 1. Click any physical key on the virtual 75% keyboard grid to select its matrix index.
@@ -347,6 +378,9 @@ This project builds upon reverse-engineering research and protocol implementatio
 - **[rodrigost23/OpenRGB](https://gitlab.com/rodrigost23/OpenRGB)** (and the upstream [OpenRGB](https://openrgb.org/) project) by **Rodrigo Tavares**:
   - Implementation of the `SinowealthKeyboard10cController`, `SinowealthKeyboard10cDevices`, and `RGBController_SinowealthKeyboard10c` drivers for SinoWealth PID `0x010C` devices.
   - Key mapping coordinates for the 122-key physical LED buffer, Direct LED streaming command (`0x08`), and keepalive heartbeat architecture.
+- **[TrueIG/AULA-F75-configurator](https://github.com/TrueIG/AULA-F75-configurator)** by **TrueIG**:
+  - Reverse engineering of the **2.4 GHz receiver** transport (`0x3554:0xFA09`): chunked 20-byte packets on Report ID `0x13`, per-packet acknowledgement and retry strategy, `GET_ONLINE` sleep probe, and the receiver's `SET_MATRIX` / `GET_MATRIX` table commands.
+  - The wireless transport in `src/services/transport.ts` is a TypeScript port of that protocol.
 
 ---
 

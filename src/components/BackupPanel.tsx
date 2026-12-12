@@ -3,10 +3,12 @@ import { webhid, type DiffEntry } from '../services/webhid';
 
 interface BackupPanelProps {
   matrixData: Uint8Array | null;
+  vendorId: string;
+  productId: string;
   onRefresh: () => void;
 }
 
-export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, onRefresh }) => {
+export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, productId, onRefresh }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [backupStatus, setBackupStatus] = useState<string>('');
   
@@ -33,7 +35,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, onRefresh 
       label: 'KNOWN_GOOD_FACTORY_WINDOWS',
       format: 'aula-f75-webhid-backup-v1',
       created: new Date().toISOString(),
-      device: { vid: '0x258A', pid: '0x010C' },
+      device: { vid: vendorId, pid: productId },
       osMode: 'Windows',
       matrix1024: Array.from(currentData),
       checksum: checksum,

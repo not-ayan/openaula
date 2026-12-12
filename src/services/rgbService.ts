@@ -65,11 +65,11 @@ class RgbControllerService {
   }
 
   constructor() {
-    // Listen to WebHID controller to auto-attach device when connected
+    // The RGB studio speaks the wired feature-report protocol only. Attach is
+    // driven explicitly by App after a wired connect (so it never races the
+    // initial matrix read); here we only react to disconnects.
     webhid.subscribe((hidUpdate) => {
-      if (hidUpdate.isConnected && (webhid as any).device) {
-        this.attachDevice((webhid as any).device);
-      } else if (hidUpdate.isConnected === false) {
+      if (hidUpdate.isConnected === false) {
         this.detachDevice();
       }
     });

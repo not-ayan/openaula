@@ -1,11 +1,15 @@
 import React from 'react';
+import type { LinkKind } from '../services/transport';
 
 interface HeaderProps {
   isConnected: boolean;
   modifiedCount: number;
+  linkKind: LinkKind | null;
 }
 
-export const Header: React.FC<HeaderProps> = ({ isConnected }) => {
+export const Header: React.FC<HeaderProps> = ({ isConnected, linkKind }) => {
+  const linkLabel = linkKind === 'wireless' ? '2.4 GHz' : linkKind === 'wired' ? 'USB' : null;
+
   return (
     <header className="px-10 pt-8 pb-6 flex items-start justify-between bg-[#0a0a0a]">
       <div className="space-y-1">
@@ -25,7 +29,7 @@ export const Header: React.FC<HeaderProps> = ({ isConnected }) => {
             }`}
         />
         <span className="text-xs font-semibold text-zinc-400">
-          {isConnected ? 'Connected' : 'Disconnected'}
+          {isConnected ? `Connected${linkLabel ? ` · ${linkLabel}` : ''}` : 'Disconnected'}
         </span>
       </div>
     </header>

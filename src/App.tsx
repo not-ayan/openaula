@@ -24,6 +24,8 @@ export function App() {
     deviceName: 'AULA F75',
     vendorId: '0x258A',
     productId: '0x010C',
+    linkKind: null,
+    battery: null,
     matrixData: new Uint8Array([...PRISTINE_STAGE5_MATRIX[0], ...PRISTINE_STAGE5_MATRIX[1]]),
     records: new Map<number, KeyRecord>(),
     modifiedCount: 0,
@@ -70,9 +72,16 @@ export function App() {
 
   const handleConnect = async () => {
     const success = await webhid.connect();
-    if (success && (webhid as any).device) {
-      inputManager.attachWebHIDDevice((webhid as any).device);
-      rgbService.attachDevice((webhid as any).device);
+    const device = webhid.getDevice();
+    if (success && device) {
+      // HID telemetry is only meaningful on the wired control interface; the
+      // receiver's input reports are protocol acks and would flood the log.
+      if (webhid.linkKind === 'wired') {
+        inputManager.attachWebHIDDevice(device);
+        rgbService.attachDevice(device);
+      } else {
+        webhid.log('[RGB] 2.4 GHz link detected — RGB studio stays in wired-only mode.');
+      }
     }
   };
 
@@ -169,12 +178,18 @@ export function App() {
         setActiveTab={setActiveTab}
         isConnected={hidState.isConnected}
         deviceName={hidState.deviceName}
+        linkKind={hidState.linkKind}
+        battery={hidState.battery}
         onConnect={handleConnect}
       />
 
       {/* Main Right Content Panel */}
       <div className="flex-1 flex flex-col min-w-0">
-        <Header isConnected={hidState.isConnected} modifiedCount={hidState.modifiedCount} />
+        <Header
+          isConnected={hidState.isConnected}
+          modifiedCount={hidState.modifiedCount}
+          linkKind={hidState.linkKind}
+        />
 
         <main className="flex-1 px-10 pb-10 space-y-6 overflow-y-auto">
           {activeTab === 'overview' && (
@@ -182,6 +197,9 @@ export function App() {
               <Overview
                 isConnected={hidState.isConnected}
                 modifiedCount={hidState.modifiedCount}
+                vendorId={hidState.vendorId}
+                productId={hidState.productId}
+                linkKind={hidState.linkKind}
                 onConnect={handleConnect}
                 keyboardElement={keyboardGridComponent}
               />
@@ -201,7 +219,7 @@ export function App() {
           )}
 
           {activeTab === 'rgb' && (
-            <RgbControlPanel isConnected={hidState.isConnected} />
+            <RgbControlPanel isConnected={hidState.isConnected} linkKind={hidState.linkKind} />
           )}
 
           {activeTab === 'backup' && (
@@ -209,6 +227,8 @@ export function App() {
               <FnWinRepairWidget onRefresh={() => webhid.readMatrixData()} />
               <BackupPanel
                 matrixData={hidState.matrixData}
+                vendorId={hidState.vendorId}
+                productId={hidState.productId}
                 onRefresh={() => webhid.readMatrixData()}
               />
             </div>

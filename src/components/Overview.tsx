@@ -1,8 +1,12 @@
 import React from 'react';
+import type { LinkKind } from '../services/transport';
 
 interface OverviewProps {
   isConnected: boolean;
   modifiedCount: number;
+  vendorId: string;
+  productId: string;
+  linkKind: LinkKind | null;
   onConnect: () => void;
   keyboardElement: React.ReactNode;
 }
@@ -10,6 +14,9 @@ interface OverviewProps {
 export const Overview: React.FC<OverviewProps> = ({
   isConnected,
   modifiedCount,
+  vendorId,
+  productId,
+  linkKind,
   onConnect,
   keyboardElement,
 }) => {
@@ -83,10 +90,16 @@ export const Overview: React.FC<OverviewProps> = ({
               CONNECTION
             </div>
             <div className="text-xl font-extrabold text-white">
-              {isConnected ? 'Wired USB' : 'Disconnected'}
+              {isConnected
+                ? linkKind === 'wireless'
+                  ? '2.4 GHz Receiver'
+                  : 'Wired USB'
+                : 'Disconnected'}
             </div>
             <div className="text-[11px] text-zinc-500 font-mono">
-              {isConnected ? 'VID 0x258A : PID 0x010C' : 'Click Connect to attach WebHID'}
+              {isConnected
+                ? `VID ${vendorId} : PID ${productId}`
+                : 'Click Connect to attach WebHID'}
             </div>
           </div>
         </div>
