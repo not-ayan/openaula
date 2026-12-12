@@ -47,7 +47,8 @@ export const KeyboardGrid: React.FC<KeyboardGridProps> = ({
             {keysInRow.map((keyDef: KeyDefinition) => {
               const record = records.get(keyDef.matrixIdx);
               const currentUsage = record ? record.hidUsage : null;
-              const isModified = record && record.hidUsage !== record.originalUsage;
+              const isModified =
+                record && record.bytes.some((byte, index) => byte !== record.originalBytes[index]);
               const isSelected = selectedMatrixIdx === keyDef.matrixIdx;
               const isPressed = pressedIndices.has(keyDef.matrixIdx);
               const isFnKey = keyDef.matrixIdx === 53;

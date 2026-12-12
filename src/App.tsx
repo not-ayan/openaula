@@ -10,9 +10,25 @@ import { LiveInputWidget } from './components/LiveInputWidget';
 import { FnWinRepairWidget } from './components/FnWinRepairWidget';
 import { RgbControlPanel } from './components/RgbControlPanel';
 import { webhid, PRISTINE_STAGE5_MATRIX, type WebHIDState } from './services/webhid';
-import { parseKeyRecordUsage, type KeyRecord } from './types/hid';
+import { encodeKeyRecordBytes, parseKeyRecordUsage, type KeyRecord } from './types/hid';
 import { inputManager } from './services/inputManager';
 import { rgbService } from './services/rgbService';
+import { DebugCapturePanel } from './debug/DebugCapturePanel';
+import {
+  stopDebugRecording,
+  subscribeDebugRecording,
+} from './debug/debugLog';
+
+const isRecordModified = (record: KeyRecord): boolean =>
+  record.bytes.some((byte, index) => byte !== record.originalBytes[index]);
+
+const countModifiedRecords = (records: Map<number, KeyRecord>): number => {
+  let count = 0;
+  records.forEach((record) => {
+    if (isRecordModified(record)) count++;
+  });
+  return count;
+};
 
 export function App() {
   const [activeTab, setActiveTab] = useState<string>('overview');
@@ -21,16 +37,24 @@ export function App() {
   // State from webhid service
   const [hidState, setHidState] = useState<WebHIDState>({
     isConnected: false,
+    isConnecting: false,
     deviceName: 'AULA F75',
     vendorId: '0x258A',
     productId: '0x010C',
     linkKind: null,
     battery: null,
+    batteryCharging: false,
+    knobMode: 0,
     matrixData: new Uint8Array([...PRISTINE_STAGE5_MATRIX[0], ...PRISTINE_STAGE5_MATRIX[1]]),
+    table1Available: false,
     records: new Map<number, KeyRecord>(),
     modifiedCount: 0,
     logs: ['[Init] AULA F75 WebHID Configurator ready.'],
   });
+
+  const [diagnosticsRecording, setDiagnosticsRecording] = useState(false);
+
+  useEffect(() => subscribeDebugRecording(setDiagnosticsRecording), []);
 
   // Initialize records from pristine matrix initially
   useEffect(() => {
@@ -49,6 +73,7 @@ export function App() {
         hidUsage: parsedUsage,
         originalUsage: parsedUsage,
         bytes,
+        originalBytes: bytes,
       });
     }
 
@@ -66,6 +91,14 @@ export function App() {
         ...prev,
         ...update,
       }));
+
+      if (update.isConnected === false) {
+        inputManager.detachWebHIDDevice();
+        stopDebugRecording();
+      }
+      if (update.linkKind && update.linkKind !== 'wired') {
+        stopDebugRecording();
+      }
     });
     return unsubscribe;
   }, []);
@@ -78,61 +111,50 @@ export function App() {
       // receiver's input reports are protocol acks and would flood the log.
       if (webhid.linkKind === 'wired') {
         inputManager.attachWebHIDDevice(device);
-        rgbService.attachDevice(device);
-      } else {
-        webhid.log('[RGB] 2.4 GHz link detected — RGB studio stays in wired-only mode.');
+      }
+      // Lighting now goes through the shared transport, so both links attach.
+      rgbService.attachDevice(device);
+      if (webhid.linkKind === 'wireless') {
+        webhid.log(
+          '[RGB] 2.4 GHz lighting enabled: hardware effects and static per-key colors; streaming stays wired-only.',
+        );
       }
     }
+  };
+
+  const updateRecordLocally = (
+    matrixIdx: number,
+    rawBytes: [number, number, number, number],
+  ) => {
+    setHidState((prev) => {
+      const newRecords = new Map(prev.records);
+      const existing = newRecords.get(matrixIdx);
+      if (existing) {
+        newRecords.set(matrixIdx, {
+          ...existing,
+          bytes: rawBytes,
+          hidUsage: parseKeyRecordUsage(rawBytes),
+        });
+      }
+      return {
+        ...prev,
+        records: newRecords,
+        modifiedCount: countModifiedRecords(newRecords),
+      };
+    });
   };
 
   const handleApplyRemap = async (matrixIdx: number, newUsage: number) => {
     const success = await webhid.writeKeyRemap(matrixIdx, newUsage);
     if (success) {
-      setHidState((prev) => {
-        const newRecords = new Map(prev.records);
-        const existing = newRecords.get(matrixIdx);
-        if (existing) {
-          newRecords.set(matrixIdx, {
-            ...existing,
-            hidUsage: newUsage,
-          });
-        }
-        let modCount = 0;
-        newRecords.forEach((rec) => {
-          if (rec.hidUsage !== rec.originalUsage) modCount++;
-        });
-        return {
-          ...prev,
-          records: newRecords,
-          modifiedCount: modCount,
-        };
-      });
+      updateRecordLocally(matrixIdx, encodeKeyRecordBytes(newUsage));
     }
   };
 
   const handleApplyComboRemap = async (matrixIdx: number, rawBytes: [number, number, number, number]) => {
     const success = await webhid.writeKeyRemapRaw(matrixIdx, rawBytes);
     if (success) {
-      setHidState((prev) => {
-        const newRecords = new Map(prev.records);
-        const existing = newRecords.get(matrixIdx);
-        if (existing) {
-          newRecords.set(matrixIdx, {
-            ...existing,
-            bytes: rawBytes,
-            hidUsage: rawBytes[3] || rawBytes[1],
-          });
-        }
-        let modCount = 0;
-        newRecords.forEach((rec) => {
-          if (rec.hidUsage !== rec.originalUsage) modCount++;
-        });
-        return {
-          ...prev,
-          records: newRecords,
-          modifiedCount: modCount,
-        };
-      });
+      updateRecordLocally(matrixIdx, rawBytes);
     }
   };
 
@@ -148,19 +170,22 @@ export function App() {
   const handleResetKey = async (matrixIdx: number) => {
     const rec = hidState.records.get(matrixIdx);
     if (rec) {
-      await handleApplyRemap(matrixIdx, rec.originalUsage);
+      // Restore the exact baseline record, including combo modifiers.
+      await handleApplyComboRemap(matrixIdx, rec.originalBytes);
     }
   };
 
   const handleResetAll = async () => {
     if (confirm('Reset all keys to factory stock mapping?')) {
       for (const [idx, rec] of hidState.records.entries()) {
-        if (rec.hidUsage !== rec.originalUsage) {
-          await handleApplyRemap(idx, rec.originalUsage);
+        if (isRecordModified(rec)) {
+          await handleApplyComboRemap(idx, rec.originalBytes);
         }
       }
     }
   };
+
+  const webHidSupported = typeof navigator !== 'undefined' && 'hid' in navigator;
 
   const keyboardGridComponent = (
     <KeyboardGrid
@@ -177,9 +202,12 @@ export function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         isConnected={hidState.isConnected}
+        isConnecting={hidState.isConnecting}
         deviceName={hidState.deviceName}
         linkKind={hidState.linkKind}
         battery={hidState.battery}
+        batteryCharging={hidState.batteryCharging}
+        diagnosticsRecording={diagnosticsRecording}
         onConnect={handleConnect}
       />
 
@@ -189,17 +217,31 @@ export function App() {
           isConnected={hidState.isConnected}
           modifiedCount={hidState.modifiedCount}
           linkKind={hidState.linkKind}
+          diagnosticsRecording={diagnosticsRecording}
         />
 
         <main className="flex-1 px-10 pb-10 space-y-6 overflow-y-auto">
+          {!webHidSupported && (
+            <div className="mt-6 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+              <strong className="font-semibold">WebHID is not available in this browser.</strong>{' '}
+              Use Google Chrome, Microsoft Edge, or Brave over HTTPS or{' '}
+              <span className="font-mono">localhost</span>. Firefox and Safari do not support WebHID.
+            </div>
+          )}
+
           {activeTab === 'overview' && (
             <div className="space-y-6">
               <Overview
                 isConnected={hidState.isConnected}
+                isConnecting={hidState.isConnecting}
                 modifiedCount={hidState.modifiedCount}
                 vendorId={hidState.vendorId}
                 productId={hidState.productId}
                 linkKind={hidState.linkKind}
+                battery={hidState.battery}
+                batteryCharging={hidState.batteryCharging}
+                knobMode={hidState.knobMode}
+                onSetKnobMode={(mode) => void webhid.setKnobMode(mode)}
                 onConnect={handleConnect}
                 keyboardElement={keyboardGridComponent}
               />
@@ -235,7 +277,16 @@ export function App() {
           )}
 
           {activeTab === 'logs' && (
-            <LogViewer logs={hidState.logs} onClear={() => setHidState((p) => ({ ...p, logs: [] }))} />
+            <div className="space-y-6">
+              <LogViewer
+                logs={hidState.logs}
+                onClear={() => setHidState((p) => ({ ...p, logs: [] }))}
+              />
+              <DebugCapturePanel
+                isConnected={hidState.isConnected}
+                linkKind={hidState.linkKind}
+              />
+            </div>
           )}
         </main>
       </div>

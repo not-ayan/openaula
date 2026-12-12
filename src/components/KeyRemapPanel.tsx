@@ -103,8 +103,9 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
   const currentBytes = record ? record.bytes : ([0, 0, 0, 0] as [number, number, number, number]);
   const currentLabel = formatComboLabel(currentBytes);
   const currentUsage = record ? record.hidUsage : 0;
-  const originalUsage = record ? record.originalUsage : 0;
-  const isModified = record ? record.bytes.join(',') !== [0, 0, 0, originalUsage].join(',') && currentUsage !== originalUsage : false;
+  const isModified = record
+    ? record.bytes.some((byte, index) => byte !== record.originalBytes[index])
+    : false;
 
   const categories = ['Standard', 'Modifiers', 'Function', 'Navigation', 'Media', 'Special'];
 

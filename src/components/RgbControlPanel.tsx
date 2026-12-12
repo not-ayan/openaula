@@ -10,7 +10,8 @@ import {
   Check,
   Power,
   RefreshCw,
-  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   AULA_RGB_EFFECTS,
@@ -30,6 +31,7 @@ interface RgbControlPanelProps {
 
 export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, linkKind }) => {
   const [rgbState, setRgbState] = useState<RgbConfigState>(rgbService.getState());
+  const [studioMode, setStudioMode] = useState<'default' | 'simple'>('default');
   const [activeTab, setActiveTab] = useState<'effects' | 'perKey' | 'stream'>('effects');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [brushColor, setBrushColor] = useState<string>('#00e5ff');
@@ -47,6 +49,40 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (linkKind === 'wireless' && activeTab === 'stream') {
+      setActiveTab('effects');
+    }
+  }, [linkKind, activeTab]);
+
+  const simpleEffects = AULA_RGB_EFFECTS.filter((effect) => effect.id !== 0).sort(
+    (a, b) => a.id - b.id,
+  );
+
+  const cycleEffect = (direction: 1 | -1) => {
+    if (simpleEffects.length === 0) return;
+    const currentIndex = simpleEffects.findIndex(
+      (effect) => effect.id === rgbState.effectId,
+    );
+    const baseIndex =
+      currentIndex >= 0 ? currentIndex : direction > 0 ? -1 : 0;
+    const nextIndex =
+      (baseIndex + direction + simpleEffects.length) % simpleEffects.length;
+    const effect = simpleEffects[nextIndex];
+    const isColorful = !effect.hasColor ? true : rgbState.colorful;
+
+    void rgbService.setHardwareEffect(
+      effect.id,
+      rgbState.brightness,
+      rgbState.speed,
+      isColorful,
+      rgbState.staticColor,
+    );
+  };
+
+  const currentSimpleEffect =
+    simpleEffects.find((effect) => effect.id === rgbState.effectId) ?? null;
 
   const normalizeHex = (raw: string): string => {
     let cleaned = raw.trim().replace(/^#+/, '');
@@ -234,31 +270,6 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
 
   const activeEffectObj = AULA_RGB_EFFECTS.find((e) => e.id === rgbState.effectId);
 
-  if (isConnected && linkKind === 'wireless') {
-    return (
-      <div className="space-y-6">
-        <div className="bg-[#0e0e0e] border border-amber-900/60 rounded-2xl p-6 space-y-3 shadow-xl">
-          <div className="flex items-center gap-2 text-amber-300">
-            <AlertTriangle className="w-5 h-5" />
-            <h2 className="text-lg font-bold tracking-tight">RGB Studio needs a wired USB link</h2>
-          </div>
-          <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
-            The 2.4 GHz receiver uses a different lighting command set
-            (<span className="font-mono text-zinc-300">SET_LED</span> /{' '}
-            <span className="font-mono text-zinc-300">SET_COLORS</span> /{' '}
-            <span className="font-mono text-zinc-300">REALTIME 0x88</span>) than the wired
-            feature-report protocol this studio speaks. Lighting control is therefore disabled while
-            connected over the receiver.
-          </p>
-          <p className="text-xs text-zinc-500">
-            Key remapping, Fn/Win repair, matrix backups and the diff tool all work over 2.4 GHz.
-            Plug in the USB cable to control lighting.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       {/* Top Header & Overview Banner */}
@@ -275,7 +286,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
           }}
         />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-cyan-400" />
@@ -287,13 +298,36 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
               </span>
             </div>
             <p className="text-xs text-zinc-400 max-w-xl">
-              Real-time hardware effects, custom per-key planar RGB painting, side underglow control,
-              and 25 FPS direct mode software animations.
+              Hardware effects, color palettes and static per-key RGB over USB or 2.4 GHz, plus
+              25 FPS software animations over USB.
             </p>
           </div>
 
           {/* Current Active Status Pill */}
-          <div className="flex items-center gap-3 self-start md:self-auto">
+          <div className="flex flex-wrap items-center gap-3 self-start xl:self-auto">
+            <div className="flex items-center bg-[#141414] border border-[#2a2a2a] rounded-xl p-1 text-[11px]">
+              <button
+                onClick={() => setStudioMode('default')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  studioMode === 'default'
+                    ? 'bg-white text-black'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Default
+              </button>
+              <button
+                onClick={() => setStudioMode('simple')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  studioMode === 'simple'
+                    ? 'bg-white text-black'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Simple
+              </button>
+            </div>
+
             <div className="bg-[#141414] border border-[#2a2a2a] rounded-xl px-4 py-2 flex items-center gap-3 text-xs">
               <div
                 className="w-3 h-3 rounded-full shadow-[0_0_8px_currentColor] transition-colors"
@@ -306,14 +340,14 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                 <div className="text-[10px] text-zinc-500 font-mono uppercase tracking-wider">
                   Active Mode
                 </div>
-                <div className="font-semibold text-zinc-200">
+                <div className="font-semibold text-zinc-200 whitespace-nowrap">
                   {rgbState.activeSoftwareAnim
                     ? `Streaming: ${rgbState.activeSoftwareAnim.toUpperCase()}`
                     : rgbState.customMode
                     ? 'Per-Key Custom Map'
                     : rgbState.effectId === 0
                     ? 'LEDs Off'
-                    : `${activeEffectObj?.name || 'Rainbow Wave'}${
+                    : `${activeEffectObj?.name || `Effect #${rgbState.effectId}`}${
                         activeEffectObj?.hasColor
                           ? rgbState.colorful
                             ? ' • Spectrum Cycle'
@@ -335,9 +369,116 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
             )}
           </div>
         </div>
+      </div>
 
+      {studioMode === 'simple' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6 pt-6 border-t border-[#1a1a1a]">
+            <div className="bg-[#101010] border border-[#222222] rounded-2xl p-6 space-y-5">
+              <div>
+                <div className="text-[10px] font-mono tracking-widest text-cyan-400 uppercase font-medium">
+                  SIMPLE MODE
+                </div>
+                <h3 className="text-lg font-bold text-white mt-1">Cycle Built-In Effects</h3>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Previous and next cycle the keyboard's hardware effects. Per-key editing and
+                  color controls are available in Default mode.
+                </p>
+              </div>
+
+              <div className="bg-[#0b0b0b] border border-[#1f1f1f] rounded-xl p-5 text-center space-y-1">
+                <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">
+                  Current effect
+                </div>
+                <div className="text-2xl font-extrabold text-white">
+                  {currentSimpleEffect?.name ||
+                    activeEffectObj?.name ||
+                    `Effect #${rgbState.effectId}`}
+                </div>
+                <div className="text-[11px] font-mono text-zinc-500">
+                  ID {rgbState.effectId} · {rgbState.colorful ? 'Spectrum' : 'Single color'}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => cycleEffect(-1)}
+                  className="py-2.5 px-4 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-bold text-zinc-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  Previous
+                </button>
+                <button
+                  onClick={() => cycleEffect(1)}
+                  className="py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                >
+                  Next
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {linkKind === 'wireless' && (
+                <p className="text-[11px] text-amber-300/80 leading-relaxed">
+                  2.4 GHz mode: hardware effects work. Software streaming is wired-only.
+                </p>
+              )}
+            </div>
+
+            <div className="bg-[#101010] border border-[#222222] rounded-2xl p-6 space-y-6">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-cyan-400" />
+                <h3 className="text-sm font-bold text-white">Brightness & Speed</h3>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-zinc-400 flex items-center gap-1.5">
+                    <Sun className="w-3.5 h-3.5 text-amber-400" /> Brightness
+                  </span>
+                  <span className="font-mono text-cyan-400 font-semibold">
+                    {rgbState.brightness * 25}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="1"
+                  max="4"
+                  step="1"
+                  value={rgbState.brightness || 4}
+                  onChange={(e) => handleBrightnessChange(parseInt(e.target.value, 10))}
+                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-zinc-800 rounded-lg appearance-none"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-zinc-400 flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-cyan-400" /> Effect Speed
+                  </span>
+                  <span className="font-mono text-cyan-400 font-semibold">
+                    Level {rgbState.speed + 1} / 5
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="4"
+                  step="1"
+                  value={rgbState.speed}
+                  onChange={(e) => handleSpeedChange(parseInt(e.target.value, 10))}
+                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-zinc-800 rounded-lg appearance-none"
+                />
+              </div>
+
+              <p className="text-[11px] text-zinc-500">
+                Slider changes apply to the current hardware effect. Connect over USB for software
+                animations and the full painter.
+              </p>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Sub-Navigation Tabs */}
-        <div className="flex items-center gap-2 mt-6 pt-4 border-t border-[#1a1a1a]">
+        <div className="flex flex-wrap items-center gap-2 bg-[#0e0e0e] border border-[#222222] rounded-2xl p-3">
           <button
             onClick={() => setActiveTab('effects')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
@@ -364,17 +505,29 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
 
           <button
             onClick={() => setActiveTab('stream')}
+            disabled={linkKind === 'wireless'}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all ${
-              activeTab === 'stream'
+              linkKind === 'wireless'
+                ? 'text-zinc-600 cursor-not-allowed'
+                : activeTab === 'stream'
                 ? 'bg-white text-black shadow-sm'
                 : 'text-zinc-400 hover:text-white hover:bg-[#181818]'
             }`}
           >
             <Flame className="w-3.5 h-3.5" />
             Software Stream Animations
+            {linkKind === 'wireless' && (
+              <span className="text-[9px] font-mono uppercase">wired only</span>
+            )}
           </button>
         </div>
-      </div>
+
+        {linkKind === 'wireless' && (
+          <div className="mt-4 rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-[11px] text-cyan-200/80">
+            Running over 2.4 GHz. Hardware effects, color palettes and static per-key colors are
+            available. Software streaming requires the USB cable.
+          </div>
+        )}
 
       {/* ========================================================================= */}
       {/* TAB 1: HARDWARE EFFECTS & AMBIENCE                                       */}
@@ -582,7 +735,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                 <div className="flex items-center gap-2">
                   <Palette className="w-4 h-4 text-pink-400" />
                   <h3 className="text-sm font-bold text-white">
-                    {activeEffectObj?.name || 'Effect'} Color
+                    {activeEffectObj?.name || `Effect #${rgbState.effectId}`} Color
                   </h3>
                 </div>
                 {!rgbState.colorful ? (
@@ -748,6 +901,11 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
             <div className="text-[11px] text-zinc-500 font-mono text-center">
               Click any key below to paint it with the active brush color. Keys light up in real time.
             </div>
+            {linkKind === 'wireless' && (
+              <div className="text-[10px] text-amber-300/80 font-mono text-center">
+                Per-key writes use the 2.4 GHz link and take about a second per update.
+              </div>
+            )}
 
             <div className="w-full flex flex-col items-center justify-center space-y-2 py-4 select-none">
               {[0, 1, 2, 3, 4, 5].map((rowIdx) => {
@@ -919,6 +1077,8 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
           </div>
         </div>
       )}
+        </>
+        )}
     </div>
   );
 };

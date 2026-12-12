@@ -1,5 +1,19 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+dist-ssr/
+build/
+.output/
+.vercel/
+.netlify/
+*.tsbuildinfo
+
 # Logs
-logs
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -7,18 +21,64 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Test / coverage artifacts
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+*.lcov
+
+# Tool caches
+.cache/
+.turbo/
+.eslintcache
+.oxlintcache
+.stylelintcache
+.vite/
+node_modules/.vite/
+node_modules/.cache/
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local settings / generated files
 *.local
+public.zip
+openaula-diagnostics-*.json
+openaula-debug-*.json
+public/dump/auto_capture_*.json
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
+!.vscode/settings.json
+!.vscode/launch.json
+.idea/
+.fleet/
+.zed/
+.history/
+*.iml
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+*.swp
+*.swo
+*~

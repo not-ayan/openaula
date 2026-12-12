@@ -5,9 +5,14 @@ interface HeaderProps {
   isConnected: boolean;
   modifiedCount: number;
   linkKind: LinkKind | null;
+  diagnosticsRecording: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ isConnected, linkKind }) => {
+export const Header: React.FC<HeaderProps> = ({
+  isConnected,
+  linkKind,
+  diagnosticsRecording,
+}) => {
   const linkLabel = linkKind === 'wireless' ? '2.4 GHz' : linkKind === 'wired' ? 'USB' : null;
 
   return (
@@ -31,6 +36,12 @@ export const Header: React.FC<HeaderProps> = ({ isConnected, linkKind }) => {
         <span className="text-xs font-semibold text-zinc-400">
           {isConnected ? `Connected${linkLabel ? ` · ${linkLabel}` : ''}` : 'Disconnected'}
         </span>
+        {diagnosticsRecording && (
+          <div
+            className="w-2 h-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c] animate-pulse ml-1"
+            title="Diagnostics capture active"
+          />
+        )}
       </div>
     </header>
   );

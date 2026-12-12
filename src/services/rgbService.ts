@@ -5,6 +5,7 @@ import {
   type RgbConfigState,
 } from '../types/hid';
 import { webhid } from './webhid';
+import { bytesToHex, debugLog, isDebugRecording } from '../debug/debugLog';
 
 // Helper: Convert hex string '#RRGGBB' to RGB object
 export function hexToRgb(hex: string): RGBColor {
@@ -75,19 +76,11 @@ class RgbControllerService {
     });
   }
 
-  // Bind WebHID device handle
-  public setDevice(device: any) {
-    this.device = device;
-    if (device) {
-      this.syncDeviceConfig();
-    } else {
-      this.detachDevice();
-    }
-  }
-
   public async syncDeviceConfig() {
-    await this.queryModel();
-    await new Promise((r) => setTimeout(r, 60));
+    if (webhid.isWired) {
+      await this.queryModel();
+      await new Promise((r) => setTimeout(r, 60));
+    }
     await this.readDeviceConfig();
   }
 
@@ -116,14 +109,20 @@ class RgbControllerService {
   }
 
   public attachDevice(device: any) {
+    if (webhid.linkKind !== 'wired') {
+      // Streaming is wired-only; do not leave a previous stream running.
+      this.stopSoftwareAnimation(false);
+    }
     this.device = device;
-    webhid.log('[RGB] WebHID device attached to RGB controller service.');
-    // Probe model and read config
-    this.queryModel().then(() => this.readDeviceConfig());
+    webhid.log(
+      `[RGB] Lighting controller attached over the ${webhid.linkKind ?? 'unknown'} link.`,
+    );
+    void this.syncDeviceConfig();
   }
 
   public detachDevice() {
-    this.stopSoftwareAnimation();
+    // Do not try to restore lighting on a device that is going away.
+    this.stopSoftwareAnimation(false);
     this.stopKeepalive();
     this.device = null;
     this.cachedConfig = null;
@@ -133,6 +132,10 @@ class RgbControllerService {
 
   // Model Query (CMD 0x82): sends query twice per protocol specs
   public async queryModel(): Promise<string> {
+    return this.runExclusive(() => this.queryModelRaw());
+  }
+
+  private async queryModelRaw(): Promise<string> {
     if (!this.device || !this.device.opened) {
       return 'AULA F75 (Simulated)';
     }
@@ -154,6 +157,12 @@ class RgbControllerService {
 
       const base = data[0] === 6 ? 1 : 0;
       const modelId = data[base + 12];
+      if (isDebugRecording()) {
+        debugLog('rgb', 'model-query', {
+          modelId,
+          hex: bytesToHex(data),
+        });
+      }
       webhid.log(`[RGB] Model query response: byte[12]=0x${modelId?.toString(16) || '??'}`);
 
       this.detectedModel = modelId === 0x0b ? 'AULA F87 Pro' : 'AULA F75';
@@ -166,34 +175,44 @@ class RgbControllerService {
   }
 
   // Read current lighting configuration via CMD 0x84 (returns 136 bytes)
-  public async readDeviceConfig(silent = false): Promise<Uint8Array | null> {
+  public async readDeviceConfig(
+    silent = false,
+    includeInDebugLog = true,
+  ): Promise<Uint8Array | null> {
+    return this.runExclusive(() => this.readDeviceConfigRaw(silent, includeInDebugLog));
+  }
+
+  private async readDeviceConfigRaw(
+    silent = false,
+    includeInDebugLog = true,
+  ): Promise<Uint8Array | null> {
     if (!this.device || !this.device.opened) {
       return null;
     }
 
     try {
-      const pkt = new Uint8Array(519);
-      pkt[0] = 0x84;
-      pkt[3] = 0x01;
-      pkt[5] = 0x80;
-
-      await this.device.sendFeatureReport(6, pkt);
-      await new Promise((r) => setTimeout(r, 30));
-
-      const res = await this.device.receiveFeatureReport(6);
-      const data = new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
-
-      // Determine offset: if data[0] === 6, report ID is included, so command 0x84 is at index 1
-      const base = data[0] === 6 ? 1 : 0;
-      const config136 = data.slice(base, base + 136);
-
-      // A valid config payload is at least 134 bytes. Packets around 13-14 bytes are query model echos.
-      if (config136.length < 134) {
-        webhid.log(`[RGB] Ignored non-config packet (${config136.length} bytes)`);
+      const block = await webhid.readLightingBlock();
+      if (block.length < 128) {
+        webhid.log(`[RGB] Ignored short lighting block (${block.length} bytes)`);
         return null;
       }
 
+      // Keep the historical config layout (command byte at 0, data at 7) so
+      // the existing offset table remains valid for both transports.
+      const config136 = new Uint8Array(136);
+      config136[0] = 0x84;
+      config136.set(block.slice(0, 128), 7);
+
       this.cachedConfig = new Uint8Array(config136);
+
+      if (isDebugRecording() && includeInDebugLog) {
+        debugLog('rgb', 'config-read', {
+          rawHex: bytesToHex(config136),
+          customFlag: config136[16],
+          effectId: config136[17],
+          sideLightMode: config136[25],
+        });
+      }
 
       // Only notify listeners if not in silent/internal sync mode
       if (!silent) {
@@ -218,7 +237,13 @@ class RgbControllerService {
           colorful = (speedByte & 0x0f) !== 0;
         }
 
-        const validEffectId = typeof effectId === 'number' && effectId <= 18 ? effectId : this.state.effectId;
+        // Accept the full effect-ID byte reported by the MCU. Some firmware
+        // builds report IDs outside the UI list (for example 0x15), and
+        // discarding them would misreport the keyboard's active lighting.
+        const validEffectId =
+          typeof effectId === 'number' && effectId >= 0 && effectId <= 0xff
+            ? effectId
+            : this.state.effectId;
         const validSideLight = typeof sideLightMode === 'number' && sideLightMode <= 4 ? sideLightMode : this.state.sideLightMode;
 
         this.notify({
@@ -254,6 +279,16 @@ class RgbControllerService {
 
     const normalizedColor = colorHex.startsWith('#') ? colorHex.toUpperCase() : ('#' + colorHex).toUpperCase();
 
+    if (isDebugRecording()) {
+      debugLog('rgb', 'set-hardware-effect', {
+        effectId,
+        brightness,
+        speed,
+        colorful,
+        color: normalizedColor,
+      });
+    }
+
     // Immediately update local state for fast UI responsiveness
     this.notify({
       effectId,
@@ -271,6 +306,18 @@ class RgbControllerService {
       return true;
     }
 
+    if (!webhid.isWired) {
+      return this.runExclusive(() =>
+        this.setWirelessHardwareEffect(
+          effectId,
+          brightness,
+          speed,
+          colorful,
+          normalizedColor,
+        ),
+      );
+    }
+
     return this.runExclusive(async () => {
       try {
         webhid.log(
@@ -279,20 +326,20 @@ class RgbControllerService {
 
         // STEP 1: For color-capable modes, send target color packet via CMD 0x0A when in single-color mode
         if (COLOR_CAPABLE_MODES.includes(effectId) && !colorful) {
-          await this.writeStaticColorProfile(normalizedColor);
+          await this.writeStaticColorProfileRaw(normalizedColor);
           // Wait for MCU to write the 519-byte color profile to memory
           await new Promise((r) => setTimeout(r, 60));
           // Synchronize MCU USB pipeline with config query handshake
-          await this.readDeviceConfig(true);
+          await this.readDeviceConfigRaw(true);
           await new Promise((r) => setTimeout(r, 40));
         }
 
-        // STEP 2: Use cached baseline config or read once if missing
-        let baseline = this.cachedConfig;
-        if (!baseline) {
-          baseline = await this.readDeviceConfig(true);
-          await new Promise((r) => setTimeout(r, 30));
-        }
+        // STEP 2: Always read fresh. Settings such as knob mode or OS mode can
+        // be changed on the keyboard itself; a stale cached block would revert
+        // them the next time an effect is applied.
+        let baseline = await this.readDeviceConfigRaw(true);
+        await new Promise((r) => setTimeout(r, 30));
+        if (!baseline) baseline = this.cachedConfig;
 
         // STEP 3: Write modified config back (CMD 0x04)
         const pkt = new Uint8Array(519);
@@ -388,6 +435,85 @@ class RgbControllerService {
     });
   }
 
+  private async setWirelessHardwareEffect(
+    effectId: number,
+    brightness: number,
+    speed: number,
+    colorful: boolean,
+    colorHex: string,
+  ): Promise<boolean> {
+    try {
+      webhid.log(
+        `[RGB] Applying Effect #${effectId} over 2.4 GHz (Bright: ${brightness}, Speed: ${speed}, Colorful: ${colorful}, Color: ${colorHex})...`,
+      );
+
+      if (effectId !== 0 && COLOR_CAPABLE_MODES.includes(effectId) && !colorful) {
+        await this.writeWirelessPaletteColor(effectId, colorHex);
+        await new Promise((r) => setTimeout(r, 60));
+      }
+
+      const baseline = await this.readDeviceConfigRaw(true);
+      const block = new Uint8Array(128);
+      if (baseline) {
+        block.set(baseline.slice(7, 135));
+      }
+
+      block[9] = 0x00; // custom mode off
+      block[10] = effectId === 0 ? 0 : effectId;
+      block[18] = 0x00; // match the wired path: side light off
+      block[28] = 0x00;
+
+      if (effectId > 0 && effectId <= 18) {
+        const paramOff = 56 + 2 * effectId;
+        if (paramOff + 1 < block.length) {
+          block[paramOff] = Math.max(1, Math.min(4, brightness));
+          block[paramOff + 1] =
+            ((Math.max(0, Math.min(4, speed)) & 0x0f) << 4) |
+            (colorful ? 0x07 : 0x00);
+        }
+      }
+
+      await webhid.writeLightingBlock(block);
+      await new Promise((r) => setTimeout(r, 70));
+
+      this.notify({
+        effectId,
+        brightness,
+        speed,
+        colorful,
+        staticColor: colorHex,
+        customMode: false,
+        isDirectStreaming: false,
+        activeSoftwareAnim: null,
+      });
+
+      webhid.log(`[RGB] Effect #${effectId} committed over 2.4 GHz.`);
+      return true;
+    } catch (err: any) {
+      webhid.log(`[RGB Error] Failed to write effect over 2.4 GHz: ${err.message}`);
+      return false;
+    }
+  }
+
+  private async writeWirelessPaletteColor(effectId: number, hex: string): Promise<void> {
+    if (effectId < 1 || effectId > 22) return;
+
+    const palettes = await webhid.readPalettes();
+    if (palettes.length < 490) {
+      throw new Error(`Palette table too short (${palettes.length} bytes)`);
+    }
+
+    const base = effectId * 21;
+    if (base + 2 >= palettes.length) return;
+
+    const rgb = hexToRgb(hex);
+    palettes[base] = rgb.r;
+    palettes[base + 1] = rgb.g;
+    palettes[base + 2] = rgb.b;
+
+    await webhid.writePalettes(palettes);
+  }
+
   // Atomically set color for current active effect
   public async setEffectColor(hex: string): Promise<boolean> {
     const normalizedHex = hex.startsWith('#') ? hex.toUpperCase() : ('#' + hex).toUpperCase();
@@ -426,10 +552,13 @@ class RgbControllerService {
   // - Group 12-14 (idx 322-384): 3 groups (21 LEDs, 63 bytes)
   // - Padding (idx 385-512): 128 bytes zero padding
   // - Terminator (idx 513-514): 0x5A, 0xA5
-  public async writeStaticColorProfile(hex: string): Promise<boolean> {
+  private async writeStaticColorProfileRaw(hex: string): Promise<boolean> {
     if (!this.device || !this.device.opened) return true;
 
     try {
+      if (isDebugRecording()) {
+        debugLog('rgb', 'static-color-profile', { color: hex });
+      }
       const rgb = hexToRgb(hex);
       const pkt = new Uint8Array(519); // Initialized to all zeros
 
@@ -476,26 +605,24 @@ class RgbControllerService {
       return true;
     }
 
+    return this.runExclusive(() => this.setSideLightModeRaw(mode));
+  }
+
+  private async setSideLightModeRaw(mode: number): Promise<boolean> {
     try {
-      const freshConfig = await this.readDeviceConfig(true);
-      await new Promise((r) => setTimeout(r, 20));
-
-      const pkt = new Uint8Array(519);
-      pkt[0] = 0x04;
-      pkt[3] = 0x01;
-      pkt[5] = 0x80;
-
-      const baseline = freshConfig || this.cachedConfig;
-      if (baseline) {
-        const copyLen = Math.min(baseline.length - 7, 519 - 7);
-        for (let i = 0; i < copyLen; i++) {
-          pkt[7 + i] = baseline[7 + i];
-        }
+      if (isDebugRecording()) {
+        debugLog('rgb', 'side-light-mode', { mode });
+      }
+      const freshConfig = await this.readDeviceConfigRaw(true);
+      if (!freshConfig) {
+        throw new Error('Could not read the lighting block');
       }
 
-      pkt[25] = Math.max(0, Math.min(4, mode)); // Side light mode offset
+      const block = new Uint8Array(128);
+      block.set(freshConfig.slice(7, 135));
+      block[18] = Math.max(0, Math.min(4, mode)); // side light mode
+      await webhid.writeLightingBlock(block);
 
-      await this.device.sendFeatureReport(6, pkt);
       webhid.log(`[RGB] Side-light mode ${mode} applied.`);
       return true;
     } catch (err: any) {
@@ -512,7 +639,7 @@ class RgbControllerService {
     this.notify({
       perKeyColors,
       customMode: true,
-      effectId: 18, // Custom effect
+      effectId: 32, // Firmware custom per-key effect
       isDirectStreaming: false,
       activeSoftwareAnim: null,
     });
@@ -522,61 +649,51 @@ class RgbControllerService {
       return true;
     }
 
+    return this.runExclusive(() => this.applyPerKeyPlanarRaw(perKeyColors));
+  }
+
+  private async applyPerKeyPlanarRaw(perKeyColors: Record<number, string>): Promise<boolean> {
     try {
-      webhid.log(`[RGB] Uploading planar RGB packet (CMD 0x06)...`);
-      const pkt = new Uint8Array(519);
-      pkt[0] = 0x06; // CMD: LED_PLANAR
-      pkt[1] = 0x00;
-      pkt[2] = 0x00;
-      pkt[3] = 0x01;
-      pkt[4] = 0x00;
-      pkt[5] = 0x7a; // 122 keys
-      pkt[6] = 0x01;
+      if (isDebugRecording()) {
+        const nonBlack = Object.entries(perKeyColors).filter(
+          ([, color]) => color.toLowerCase() !== '#000000',
+        );
+        debugLog('rgb', 'per-key-planar', {
+          total: Object.keys(perKeyColors).length,
+          nonBlack,
+        });
+      }
+      webhid.log(
+        `[RGB] Uploading per-key table over the ${webhid.linkKind ?? 'unknown'} link...`,
+      );
 
-      // Planar layout (channel stride 126 bytes):
-      // R plane: offset 7 to 132
-      // G plane: offset 133 to 258
-      // B plane: offset 259 to 384
-      const planeR = 7;
-      const planeG = 7 + 126;
-      const planeB = 7 + 126 * 2;
-
+      // 378-byte planar table: R[126], G[126], B[126].
+      const planar = new Uint8Array(378);
       for (const [keyIdxStr, hex] of Object.entries(perKeyColors)) {
         const idx = parseInt(keyIdxStr, 10);
-        if (idx < 122) {
+        if (idx >= 0 && idx < 126) {
           const rgb = hexToRgb(hex);
-          pkt[planeR + idx] = rgb.r;
-          pkt[planeG + idx] = rgb.g;
-          pkt[planeB + idx] = rgb.b;
+          planar[idx] = rgb.r;
+          planar[126 + idx] = rgb.g;
+          planar[252 + idx] = rgb.b;
         }
       }
 
-      await this.device.sendFeatureReport(6, pkt);
-      await new Promise((r) => setTimeout(r, 30));
+      await webhid.writePerKeyColors(planar);
+      await new Promise((r) => setTimeout(r, 50));
 
-      // Trigger config read (silent)
-      const freshConfig = await this.readDeviceConfig(true);
-      await new Promise((r) => setTimeout(r, 25));
-
-      // Trigger config write with custom_flag = 1, effect_id = 18
-      const cfgPkt = new Uint8Array(519);
-      cfgPkt[0] = 0x04;
-      cfgPkt[3] = 0x01;
-      cfgPkt[5] = 0x80;
-
-      const baseline = freshConfig || this.cachedConfig;
-      if (baseline) {
-        const copyLen = Math.min(baseline.length - 7, 519 - 7);
-        for (let i = 0; i < copyLen; i++) {
-          cfgPkt[7 + i] = baseline[7 + i];
-        }
+      const freshConfig = await this.readDeviceConfigRaw(true);
+      const block = new Uint8Array(128);
+      if (freshConfig) {
+        block.set(freshConfig.slice(7, 135));
       }
 
-      cfgPkt[16] = 0x01; // custom_flag = 1 (enables custom per-key)
-      cfgPkt[17] = 0x12; // effect 18 (custom static)
+      block[9] = 0x01; // custom per-key mode
+      block[10] = 32; // firmware custom per-key effect
+      await webhid.writeLightingBlock(block);
+      await new Promise((r) => setTimeout(r, 60));
 
-      await this.device.sendFeatureReport(6, cfgPkt);
-      webhid.log(`[RGB] Per-key planar layout saved to keyboard flash.`);
+      webhid.log('[RGB] Per-key table saved to keyboard flash.');
       return true;
     } catch (err: any) {
       webhid.log(`[RGB] Per-key write error: ${err.message}`);
@@ -586,11 +703,19 @@ class RgbControllerService {
 
   // Send Direct Mode LED Frame (transmits both Planar CMD 0x06 and Direct CMD 0x08 for 122 keys)
   public async sendDirectFrame(colors: (RGBColor | null)[]): Promise<boolean> {
-    if (!this.device || !this.device.opened || this.isSendingFrame) {
+    if (!webhid.isWired || !this.device || !this.device.opened || this.isSendingFrame) {
       return false;
     }
 
     this.isSendingFrame = true;
+    try {
+      return await this.runExclusive(() => this.sendDirectFrameRaw(colors));
+    } finally {
+      this.isSendingFrame = false;
+    }
+  }
+
+  private async sendDirectFrameRaw(colors: (RGBColor | null)[]): Promise<boolean> {
     try {
       // 1. Send Planar Frame (CMD 0x06) - native hardware per-key command supported across all AULA firmwares
       const planarPkt = new Uint8Array(519);
@@ -637,8 +762,6 @@ class RgbControllerService {
     } catch (err: any) {
       webhid.log(`[RGB Frame Error] ${err.message}`);
       return false;
-    } finally {
-      this.isSendingFrame = false;
     }
   }
 
@@ -665,6 +788,10 @@ class RgbControllerService {
 
   // Start built-in software animation stream
   public async startSoftwareAnimation(animType: 'matrix' | 'rainbow' | 'pulse' | 'fire') {
+    if (!webhid.isWired) {
+      webhid.log('[RGB] Software lighting streaming requires the wired USB link.');
+      return;
+    }
     await this.stopSoftwareAnimation();
     this.notify({
       activeSoftwareAnim: animType,
@@ -676,39 +803,41 @@ class RgbControllerService {
 
     // Prepare hardware: switch keyboard into Custom Streaming Mode (0x12) so internal hardware shaders pause
     if (this.device && this.device.opened) {
-      try {
-        // Attempt Report 0x39 / 0x3C direct mode unlock sequence (if supported by device descriptor)
+      await this.runExclusive(async () => {
         try {
-          await this.device.sendFeatureReport(0x39, new Uint8Array([0x20, 0x06, 0x00, 0x01, 0x00]));
-        } catch {}
-        try {
-          await this.device.sendFeatureReport(0x3c, new Uint8Array([0x20, 0x01, 0x00]));
-        } catch {}
+          // Attempt Report 0x39 / 0x3C direct mode unlock sequence (if supported by device descriptor)
+          try {
+            await this.device.sendFeatureReport(0x39, new Uint8Array([0x20, 0x06, 0x00, 0x01, 0x00]));
+          } catch {}
+          try {
+            await this.device.sendFeatureReport(0x3c, new Uint8Array([0x20, 0x01, 0x00]));
+          } catch {}
 
-        // Set custom_flag = 1, effect_id = 18 (0x12) via CMD 0x04 to pause internal MCU hardware animations
-        const freshConfig = await this.readDeviceConfig(true);
-        const cfgPkt = new Uint8Array(519);
-        cfgPkt[0] = 0x04;
-        cfgPkt[3] = 0x01;
-        cfgPkt[5] = 0x80;
+          // Set custom_flag = 1, effect_id = 18 (0x12) via CMD 0x04 to pause internal MCU hardware animations
+          const freshConfig = await this.readDeviceConfigRaw(true);
+          const cfgPkt = new Uint8Array(519);
+          cfgPkt[0] = 0x04;
+          cfgPkt[3] = 0x01;
+          cfgPkt[5] = 0x80;
 
-        const baseline = freshConfig || this.cachedConfig;
-        if (baseline) {
-          const copyLen = Math.min(baseline.length - 7, 519 - 7);
-          for (let i = 0; i < copyLen; i++) {
-            cfgPkt[7 + i] = baseline[7 + i];
+          const baseline = freshConfig || this.cachedConfig;
+          if (baseline) {
+            const copyLen = Math.min(baseline.length - 7, 519 - 7);
+            for (let i = 0; i < copyLen; i++) {
+              cfgPkt[7 + i] = baseline[7 + i];
+            }
           }
+
+          cfgPkt[16] = 0x01; // custom_flag = 1 (enables external custom / streaming frames)
+          cfgPkt[17] = 0x12; // effect 18 (custom render mode)
+
+          await this.device.sendFeatureReport(6, cfgPkt);
+          await new Promise((r) => setTimeout(r, 25));
+          webhid.log(`[RGB] Keyboard MCU switched to Custom Streaming Mode.`);
+        } catch (err: any) {
+          webhid.log(`[RGB Warning] Could not set custom streaming mode: ${err.message}`);
         }
-
-        cfgPkt[16] = 0x01; // custom_flag = 1 (enables external custom / streaming frames)
-        cfgPkt[17] = 0x12; // effect 18 (custom render mode)
-
-        await this.device.sendFeatureReport(6, cfgPkt);
-        await new Promise((r) => setTimeout(r, 25));
-        webhid.log(`[RGB] Keyboard MCU switched to Custom Streaming Mode.`);
-      } catch (err: any) {
-        webhid.log(`[RGB Warning] Could not set custom streaming mode: ${err.message}`);
-      }
+      });
     }
 
     let tick = 0;
@@ -777,7 +906,7 @@ class RgbControllerService {
     webhid.log(`[RGB] Software animation '${animType}' streaming active.`);
   }
 
-  public async stopSoftwareAnimation() {
+  public async stopSoftwareAnimation(restoreHardwareEffect = true) {
     if (this.animInterval) {
       clearInterval(this.animInterval);
       this.animInterval = null;
@@ -785,9 +914,11 @@ class RgbControllerService {
     this.stopKeepalive();
     if (this.state.activeSoftwareAnim) {
       this.notify({ activeSoftwareAnim: null, isDirectStreaming: false });
-      webhid.log('[RGB] Software animation stopped, restoring hardware lighting.');
-      // Restore the stored hardware effect
-      await this.setHardwareEffect(this.state.effectId);
+      if (restoreHardwareEffect) {
+        webhid.log('[RGB] Software animation stopped, restoring hardware lighting.');
+        // Restore the stored hardware effect
+        await this.setHardwareEffect(this.state.effectId);
+      }
     }
   }
 }

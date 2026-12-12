@@ -14,6 +14,8 @@
 // Protocol reference for the wireless side: TrueIG/AULA-F75-configurator
 // (src/protocol.js and src/transport.js).
 
+import { bytesToHex, debugLog, isDebugRecording } from '../debug/debugLog';
+
 export type LinkKind = 'wired' | 'wireless';
 
 export interface HidFilter {
@@ -27,6 +29,13 @@ export const HID_FILTERS: HidFilter[] = [WIRED_FILTER, WIRELESS_FILTER];
 
 export type ProgressFn = (packet: number, total: number) => void;
 
+export interface BatteryStatus {
+  /** Percentage when the firmware reports a real level, otherwise null. */
+  level: number | null;
+  /** True when USB power is present. The keyboard reports 100% in this state. */
+  charging: boolean;
+}
+
 export interface KeyboardTransport {
   readonly kind: LinkKind;
   readonly vendorId: number;
@@ -37,7 +46,16 @@ export interface KeyboardTransport {
   waitOnline(timeoutMs: number, onWait?: (elapsedMs: number) => void): Promise<boolean>;
   readBlock(layer: 0 | 1): Promise<Uint8Array>;
   writeBlock(layer: 0 | 1, data: Uint8Array, onProgress?: ProgressFn): Promise<void>;
-  readBattery(): Promise<number | null>;
+  readBattery(): Promise<BatteryStatus | null>;
+  /** 128-byte LED/settings block. Byte 26 is the knob mode on the F75. */
+  readLightingBlock(): Promise<Uint8Array>;
+  writeLightingBlock(data: Uint8Array): Promise<void>;
+  /** 378-byte planar per-key table: R[126], G[126], B[126]. */
+  readPerKeyColors(): Promise<Uint8Array>;
+  writePerKeyColors(data: Uint8Array): Promise<void>;
+  /** 490-byte effect palette table: 23 palettes x 7 colors x RGB + 7 tail bytes. */
+  readPalettes(): Promise<Uint8Array>;
+  writePalettes(data: Uint8Array): Promise<void>;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -93,11 +111,17 @@ class WiredTransport implements KeyboardTransport {
     query[5] = 0;
     query[6] = 2; // 512 bytes
 
+    if (isDebugRecording()) {
+      debugLog('hid-tx', 'wired-read-request', { reportId: 6, hex: bytesToHex(query) });
+    }
     await this.device.sendFeatureReport(6, query);
     await sleep(20);
 
     const res = await this.device.receiveFeatureReport(6);
     const data = new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
+    if (isDebugRecording()) {
+      debugLog('hid-rx', 'wired-read-response', { reportId: 6, hex: bytesToHex(data) });
+    }
     const base = data[0] === 6 && data[1] === 0x83 ? 1 : 0;
     return data.slice(base + 7, base + 519);
   }
@@ -120,13 +144,106 @@ class WiredTransport implements KeyboardTransport {
     query[6] = 2;
     query.set(tableData, 7);
 
+    if (isDebugRecording()) {
+      debugLog('hid-tx', 'wired-write-request', { reportId: 6, hex: bytesToHex(query) });
+    }
     await this.device.sendFeatureReport(6, query);
     onProgress?.(1, 1);
     await sleep(30);
   }
 
-  async readBattery(): Promise<number | null> {
-    return null;
+  async readBattery(): Promise<BatteryStatus | null> {
+    // The wired feature-report interface exposes no battery query. USB power
+    // is present, so the UI can show a charging indicator but not a percentage.
+    return { level: null, charging: true };
+  }
+
+  private async readFeatureBlock(
+    command: number,
+    length: number,
+    label: string,
+  ): Promise<Uint8Array> {
+    const query = new Uint8Array(519);
+    query[0] = command;
+    query[3] = 0x01;
+    query[5] = length & 0xff;
+    query[6] = (length >> 8) & 0xff;
+
+    if (isDebugRecording()) {
+      debugLog('hid-tx', `wired-${label}-read`, { command, length, reportId: 6 });
+    }
+    await this.device.sendFeatureReport(6, query);
+    await sleep(20);
+
+    const res = await this.device.receiveFeatureReport(6);
+    const data = new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
+    const base = data[0] === 6 ? 1 : 0;
+    const block = data.slice(base + 7, base + 7 + length);
+    if (block.length !== length) {
+      throw new Error(
+        `Wired ${label} read returned ${block.length} bytes (expected ${length})`,
+      );
+    }
+    if (isDebugRecording()) {
+      debugLog('hid-rx', `wired-${label}-read-response`, { hex: bytesToHex(block) });
+    }
+    return block;
+  }
+
+  private async writeFeatureBlock(
+    command: number,
+    data: Uint8Array,
+    label: string,
+  ): Promise<void> {
+    const query = new Uint8Array(519);
+    query[0] = command;
+    query[3] = 0x01;
+    query[5] = data.length & 0xff;
+    query[6] = (data.length >> 8) & 0xff;
+    query.set(data, 7);
+
+    if (isDebugRecording()) {
+      debugLog('hid-tx', `wired-${label}-write`, {
+        command,
+        bytes: data.length,
+        hex: bytesToHex(data),
+      });
+    }
+    await this.device.sendFeatureReport(6, query);
+    await sleep(30);
+  }
+
+  async readLightingBlock(): Promise<Uint8Array> {
+    return this.readFeatureBlock(0x84, 128, 'lighting');
+  }
+
+  async writeLightingBlock(block: Uint8Array): Promise<void> {
+    if (block.length !== 128) {
+      throw new Error('Lighting block must be exactly 128 bytes');
+    }
+    await this.writeFeatureBlock(0x04, block, 'lighting');
+  }
+
+  async readPerKeyColors(): Promise<Uint8Array> {
+    return this.readFeatureBlock(0x86, 378, 'per-key');
+  }
+
+  async writePerKeyColors(data: Uint8Array): Promise<void> {
+    if (data.length !== 378) {
+      throw new Error('Per-key table must be exactly 378 bytes');
+    }
+    await this.writeFeatureBlock(0x06, data, 'per-key');
+  }
+
+  async readPalettes(): Promise<Uint8Array> {
+    return this.readFeatureBlock(0x8a, 490, 'palettes');
+  }
+
+  async writePalettes(data: Uint8Array): Promise<void> {
+    if (data.length !== 490) {
+      throw new Error('Palette table must be exactly 490 bytes');
+    }
+    await this.writeFeatureBlock(0x0a, data, 'palettes');
   }
 }
 
@@ -244,15 +361,119 @@ class DongleTransport implements KeyboardTransport {
     });
   }
 
-  async readBattery(): Promise<number | null> {
+  async readBattery(): Promise<BatteryStatus | null> {
     return this.exclusive(async () => {
       try {
         const res = await this.readAll(CMD.GET_STATUS, 0, 1);
-        if (res.length && res[0] <= 100) return res[0];
+        if (!res.length) return null;
+
+        const rawLevel = res[0];
+        const state = res.length > 1 ? res[1] : 0x01;
+        const charging = state === 0x10;
+        const level =
+          !charging && rawLevel >= 1 && rawLevel <= 100 ? rawLevel : null;
+
+        if (isDebugRecording()) {
+          debugLog('hid-rx', 'battery-status', {
+            rawLevel,
+            state,
+            level,
+            charging,
+          });
+        }
+
+        return { level, charging };
       } catch {
         /* battery is optional */
+        return null;
       }
-      return null;
+    });
+  }
+
+  async readLightingBlock(): Promise<Uint8Array> {
+    return this.exclusive(async () => {
+      const data = await this.readAll(0x44, 0, 3); // GET lighting settings block
+      if (data.length < 128) {
+        throw new Error(`Wireless lighting read returned ${data.length} bytes (expected 128)`);
+      }
+      if (isDebugRecording()) {
+        debugLog('hid-rx', 'dongle-lighting-read', { hex: bytesToHex(data.slice(0, 128)) });
+      }
+      return data.slice(0, 128);
+    });
+  }
+
+  async writeLightingBlock(data: Uint8Array): Promise<void> {
+    if (data.length !== 128) {
+      throw new Error('Lighting block must be exactly 128 bytes');
+    }
+    await this.exclusive(async () => {
+      if (isDebugRecording()) {
+        debugLog('hid-tx', 'dongle-lighting-write', { hex: bytesToHex(data) });
+      }
+      await this.writeCmd(0x04, data, 0, undefined, 5); // SET lighting settings block
+      // The keyboard is busy saving to flash after a write; reads immediately
+      // afterwards are commonly lost over the RF link.
+      await sleep(500);
+    });
+  }
+
+  async readPerKeyColors(): Promise<Uint8Array> {
+    return this.exclusive(async () => {
+      const data = await this.readAll(0x42, 0, 3); // GET per-key colors
+      if (data.length < 378) {
+        throw new Error(
+          `Wireless per-key read returned ${data.length} bytes (expected 378)`,
+        );
+      }
+      if (isDebugRecording()) {
+        debugLog('hid-rx', 'dongle-per-key-read', {
+          bytes: 378,
+          hex: bytesToHex(data.slice(0, 378)),
+        });
+      }
+      return data.slice(0, 378);
+    });
+  }
+
+  async writePerKeyColors(data: Uint8Array): Promise<void> {
+    if (data.length !== 378) {
+      throw new Error('Per-key table must be exactly 378 bytes');
+    }
+    await this.exclusive(async () => {
+      if (isDebugRecording()) {
+        debugLog('hid-tx', 'dongle-per-key-write', { bytes: 378 });
+      }
+      await this.writeCmd(0x02, data, 0, undefined, 5); // SET per-key colors
+      await sleep(500);
+    });
+  }
+
+  async readPalettes(): Promise<Uint8Array> {
+    return this.exclusive(async () => {
+      const data = await this.readAll(0x49, 0, 3); // GET effect palettes
+      if (data.length < 490) {
+        throw new Error(
+          `Wireless palette read returned ${data.length} bytes (expected 490)`,
+        );
+      }
+      if (isDebugRecording()) {
+        debugLog('hid-rx', 'dongle-palettes-read', { bytes: 490 });
+      }
+      return data.slice(0, 490);
+    });
+  }
+
+  async writePalettes(data: Uint8Array): Promise<void> {
+    if (data.length !== 490) {
+      throw new Error('Palette table must be exactly 490 bytes');
+    }
+    await this.exclusive(async () => {
+      if (isDebugRecording()) {
+        debugLog('hid-tx', 'dongle-palettes-write', { bytes: 490 });
+      }
+      await this.writeCmd(0x09, data, 0, undefined, 5); // SET effect palettes
+      await sleep(500);
     });
   }
 
@@ -328,6 +549,9 @@ class DongleTransport implements KeyboardTransport {
   private async readAll(cmd: number, sub = 0, tries = 3): Promise<Uint8Array> {
     for (let attempt = 1; attempt <= tries; attempt++) {
       this.queue = [];
+      if (isDebugRecording()) {
+        debugLog('hid-tx', 'dongle-read-request', { cmd, sub, attempt });
+      }
       await this.send(this.build(cmd, 1, 0, sub << 4));
 
       const parts = new Map<number, Uint8Array>();
@@ -353,6 +577,13 @@ class DongleTransport implements KeyboardTransport {
               out.set(part, offset);
               offset += part.length;
             }
+            if (isDebugRecording()) {
+              debugLog('hid-rx', 'dongle-read-response', {
+                cmd,
+                bytes: out.length,
+                hex: bytesToHex(out),
+              });
+            }
             return out;
           }
           break;
@@ -373,6 +604,15 @@ class DongleTransport implements KeyboardTransport {
   ): Promise<void> {
     const total = Math.ceil(data.length / CHUNK);
     this.queue = [];
+    if (isDebugRecording()) {
+      debugLog('hid-tx', 'dongle-write-start', {
+        cmd,
+        sub,
+        bytes: data.length,
+        packets: total,
+        hex: bytesToHex(data),
+      });
+    }
 
     for (let idx = 0; idx < total; idx++) {
       const chunk = data.subarray(idx * CHUNK, (idx + 1) * CHUNK);
@@ -393,6 +633,10 @@ class DongleTransport implements KeyboardTransport {
       }
 
       onProgress?.(idx + 1, total);
+    }
+
+    if (isDebugRecording()) {
+      debugLog('hid-rx', 'dongle-write-complete', { cmd, sub, packets: total });
     }
   }
 }

@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { inputManager, type KeyHistoryItem, type DebugLogEntry } from '../services/inputManager';
-import { HID_USAGES, type KeyRecord } from '../types/hid';
-import { Terminal, Trash2, Zap, ShieldCheck } from 'lucide-react';
+import {
+  inputManager,
+  PHYSICAL_CODE_TO_MATRIX,
+  type KeyHistoryItem,
+  type DebugLogEntry,
+} from '../services/inputManager';
+import { formatComboLabel, type KeyRecord } from '../types/hid';
+import { Terminal, Trash2, Zap } from 'lucide-react';
 
 interface LiveInputWidgetProps {
   records: Map<number, KeyRecord>;
@@ -11,7 +16,6 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
   const [pressedCodes, setPressedCodes] = useState<Set<string>>(new Set());
   const [history, setHistory] = useState<KeyHistoryItem[]>([]);
   const [debugLogs, setDebugLogs] = useState<DebugLogEntry[]>([]);
-  const [isTestMode, setIsTestMode] = useState<boolean>(false);
   const [showDebugger, setShowDebugger] = useState<boolean>(false);
 
   useEffect(() => {
@@ -42,22 +46,17 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
     const items: string[] = [];
 
     pressedCodes.forEach((code) => {
-      const matrixIdx = inputManager.getFormattedCombination(new Set([code]));
-      const numericMatrixIdx = (inputManager as any).pressedMatrixIndices
-        ? Array.from((inputManager as any).pressedMatrixIndices)[0]
-        : null;
-
-      if (numericMatrixIdx !== null && numericMatrixIdx !== undefined) {
-        const record = records.get(numericMatrixIdx as number);
-        if (record && record.hidUsage !== record.originalUsage) {
-          const usageObj = HID_USAGES.find((u) => u.usage === record.hidUsage);
-          items.push(usageObj ? usageObj.label : `0x${record.hidUsage.toString(16)}`);
-        } else {
-          items.push(matrixIdx);
-        }
-      } else {
-        items.push(matrixIdx);
+      const physicalLabel = inputManager.getFormattedCombination(new Set([code]));
+      const matrixIdx = PHYSICAL_CODE_TO_MATRIX[code];
+      if (matrixIdx === undefined) {
+        items.push(physicalLabel);
+        return;
       }
+
+      const record = records.get(matrixIdx);
+      const isModified =
+        record && record.bytes.some((byte, index) => byte !== record.originalBytes[index]);
+      items.push(record && isModified ? formatComboLabel(record.bytes) : physicalLabel);
     });
 
     return items.join(' + ');
@@ -67,7 +66,7 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
 
   return (
     <div className="space-y-4">
-      {/* Live Input & Test Mode Panel */}
+      {/* Live Input Panel */}
       <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -78,20 +77,6 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
           </div>
 
           <div className="flex items-center gap-4">
-            {/* Test Mappings Toggle */}
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <span className="text-xs font-semibold text-zinc-300">Test Mappings</span>
-              <input
-                type="checkbox"
-                checked={isTestMode}
-                onChange={(e) => {
-                  setIsTestMode(e.target.checked);
-                  inputManager.setTestMode(e.target.checked);
-                }}
-                className="w-4 h-4 rounded bg-[#222222] border-[#333333] text-cyan-400 focus:ring-0"
-              />
-            </label>
-
             {/* Debugger Toggle */}
             <button
               onClick={() => setShowDebugger(!showDebugger)}
@@ -155,24 +140,6 @@ export const LiveInputWidget: React.FC<LiveInputWidgetProps> = ({ records }) => 
           )}
         </div>
       </div>
-
-      {/* Test Mode Read-Only Safety Banner */}
-      {isTestMode && (
-        <div className="bg-[#141414] border border-cyan-500/30 rounded-xl p-4 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-3">
-            <ShieldCheck className="w-5 h-5 text-cyan-400" />
-            <div>
-              <span className="font-bold text-white">TEST MAPPINGS ACTIVE (READ-ONLY SAFE)</span>
-              <p className="text-zinc-400 text-[11px]">
-                Keypresses animate UI and verify output mappings without writing to keyboard memory.
-              </p>
-            </div>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
-            Read-Only Guard Active
-          </span>
-        </div>
-      )}
 
       {/* HID Input Debugger Log Stream */}
       {showDebugger && (

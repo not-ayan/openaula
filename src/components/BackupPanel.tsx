@@ -13,9 +13,20 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
   const [backupStatus, setBackupStatus] = useState<string>('');
   
   // OS Mode Diff Inspector states
-  const [captureA, setCaptureA] = useState<{ name: string; data: Uint8Array } | null>(null);
-  const [captureB, setCaptureB] = useState<{ name: string; data: Uint8Array } | null>(null);
+  const [captureA, setCaptureA] = useState<{ name: string; data: Uint8Array; bytes: number } | null>(null);
+  const [captureB, setCaptureB] = useState<{ name: string; data: Uint8Array; bytes: number } | null>(null);
   const [diffResults, setDiffResults] = useState<DiffEntry[] | null>(null);
+  const [diffScope, setDiffScope] = useState<number>(1024);
+
+  const inferCaptureBytes = (obj: any): number => {
+    if (typeof obj.matrixBytes === 'number') {
+      return Math.min(1024, Math.max(0, obj.matrixBytes));
+    }
+    if (obj.table1Included === false) return 512;
+    // Older backups have no scope metadata. Treat an all-zero upper half as
+    // Table 0-only data, otherwise assume both tables were captured.
+    return obj.matrix1024.slice(512).some((byte: number) => byte !== 0) ? 1024 : 512;
+  };
 
   // 1. Capture Factory Windows Baseline JSON
   const handleCaptureFactoryWindows = async () => {
@@ -30,13 +41,16 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       return;
     }
 
-    const checksum = webhid.calculateChecksum(currentData);
+    const matrixBytes = webhid.hasTable1 ? 1024 : 512;
+    const checksum = webhid.calculateChecksum(currentData.slice(0, matrixBytes));
     const backupObj = {
       label: 'KNOWN_GOOD_FACTORY_WINDOWS',
       format: 'aula-f75-webhid-backup-v1',
       created: new Date().toISOString(),
       device: { vid: vendorId, pid: productId },
       osMode: 'Windows',
+      matrixBytes,
+      table1Included: matrixBytes === 1024,
       matrix1024: Array.from(currentData),
       checksum: checksum,
     };
@@ -48,7 +62,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
     a.download = `KNOWN_GOOD_FACTORY_WINDOWS-${Date.now()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setBackupStatus(`Saved KNOWN_GOOD_FACTORY_WINDOWS baseline (Checksum: ${checksum})`);
+    setBackupStatus(
+      `Saved KNOWN_GOOD_FACTORY_WINDOWS baseline (${matrixBytes} bytes, Checksum: ${checksum})`,
+    );
   };
 
   // 2. Surgical Fn Recovery (Modifies ONLY Fn record 53 = [13, 0, 0, 0])
@@ -80,11 +96,38 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       if (!Array.isArray(obj.matrix1024) || obj.matrix1024.length !== 1024) {
         throw new Error('Invalid AULA F75 backup JSON file format');
       }
+      if (
+        !obj.matrix1024.every(
+          (value: unknown) =>
+            typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 255,
+        )
+      ) {
+        throw new Error('Backup contains invalid byte values');
+      }
+
+      const matrix = new Uint8Array(obj.matrix1024);
+      const hasTable1Data = matrix.slice(512).some((byte) => byte !== 0);
+
+      if (webhid.linkKind === 'wired' && hasTable1Data) {
+        const proceed = confirm(
+          'This backup contains Table 1 data, but the wired USB interface only exposes Table 0. Only the first 512 bytes will be restored. Continue?',
+        );
+        if (!proceed) return;
+      }
 
       setBackupStatus(`Restoring raw 1024-byte dump from ${selectedFile.name}...`);
       webhid.log(`Restoring full raw configuration: ${selectedFile.name}`);
-      onRefresh();
-      setBackupStatus(`Full raw dump restored: ${selectedFile.name}`);
+      const restored = await webhid.writeMatrixData(matrix);
+      if (!restored) {
+        setBackupStatus('Restore failed. Check the Diagnostics log for details.');
+        return;
+      }
+
+      setBackupStatus(
+        webhid.linkKind === 'wired'
+          ? `Table 0 restored from ${selectedFile.name}. Table 1 is not writable over USB.`
+          : `Full 1024-byte dump restored from ${selectedFile.name}.`,
+      );
     } catch (err: any) {
       setBackupStatus(`Restore Error: ${err.message}`);
     }
@@ -100,7 +143,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       alert('Connect keyboard to capture state A!');
       return;
     }
-    setCaptureA({ name: 'Live Keyboard (Windows)', data: new Uint8Array(currentData) });
+    setCaptureA({
+      name: 'Live Keyboard (Windows)',
+      data: new Uint8Array(currentData),
+      bytes: webhid.hasTable1 ? 1024 : 512,
+    });
     setBackupStatus('Captured State A (Windows Baseline)');
   };
 
@@ -113,7 +160,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       alert('Connect keyboard to capture state B!');
       return;
     }
-    setCaptureB({ name: 'Live Keyboard (Mac Mode)', data: new Uint8Array(currentData) });
+    setCaptureB({
+      name: 'Live Keyboard (Mac Mode)',
+      data: new Uint8Array(currentData),
+      bytes: webhid.hasTable1 ? 1024 : 512,
+    });
     setBackupStatus('Captured State B (Mac Mode)');
   };
 
@@ -124,7 +175,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
         const text = await file.text();
         const obj = JSON.parse(text);
         if (Array.isArray(obj.matrix1024) && obj.matrix1024.length === 1024) {
-          setCaptureA({ name: `File: ${file.name}`, data: new Uint8Array(obj.matrix1024) });
+          setCaptureA({
+            name: `File: ${file.name}`,
+            data: new Uint8Array(obj.matrix1024),
+            bytes: inferCaptureBytes(obj),
+          });
           setBackupStatus(`Loaded State A from ${file.name}`);
         } else {
           alert('Invalid 1024-byte JSON dump');
@@ -142,7 +197,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
         const text = await file.text();
         const obj = JSON.parse(text);
         if (Array.isArray(obj.matrix1024) && obj.matrix1024.length === 1024) {
-          setCaptureB({ name: `File: ${file.name}`, data: new Uint8Array(obj.matrix1024) });
+          setCaptureB({
+            name: `File: ${file.name}`,
+            data: new Uint8Array(obj.matrix1024),
+            bytes: inferCaptureBytes(obj),
+          });
           setBackupStatus(`Loaded State B from ${file.name}`);
         } else {
           alert('Invalid 1024-byte JSON dump');
@@ -159,9 +218,19 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
       return;
     }
 
-    const diffs = webhid.compareDumps(captureA.data, captureB.data);
+    // Compare only the tables both captures actually contain. A wired capture
+    // has Table 0 only, so its zero-filled upper half must not be compared
+    // against a real Table 1 from a wireless capture.
+    const scope = Math.min(captureA.bytes, captureB.bytes);
+    const diffs = webhid.compareDumps(
+      captureA.data.slice(0, scope),
+      captureB.data.slice(0, scope),
+    );
+    setDiffScope(scope);
     setDiffResults(diffs);
-    webhid.log(`Calculated A ↔ B diff: ${diffs.length} byte difference(s) found.`);
+    webhid.log(
+      `Calculated A ↔ B diff over ${scope} bytes: ${diffs.length} byte difference(s) found.`,
+    );
   };
 
   return (
@@ -233,7 +302,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
               </span>
             </div>
             <p className="text-zinc-400 leading-relaxed text-[11px]">
-              Restores full 1024-byte matrix backup file. May overwrite OS mode flags or secondary layer configurations.
+              Restores a 1024-byte matrix backup after read-back verification. Table 0 is restored on both links; Table 1 is written over 2.4 GHz only.
             </p>
             <div className="flex items-center gap-2">
               <input
@@ -338,7 +407,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ matrixData, vendorId, 
                 Byte Differences Found: <span className="text-cyan-400 font-mono">{diffResults.length}</span>
               </span>
               <span className="text-[11px] font-mono text-zinc-500">
-                Candidates for Windows/Mac Mode Flag
+                Compared {diffScope} bytes · Candidates for Windows/Mac Mode Flag
               </span>
             </div>
 

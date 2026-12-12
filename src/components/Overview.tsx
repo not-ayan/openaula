@@ -1,22 +1,33 @@
 import React from 'react';
+import { Battery, BatteryCharging } from 'lucide-react';
 import type { LinkKind } from '../services/transport';
 
 interface OverviewProps {
   isConnected: boolean;
+  isConnecting: boolean;
   modifiedCount: number;
   vendorId: string;
   productId: string;
   linkKind: LinkKind | null;
+  battery: number | null;
+  batteryCharging: boolean;
+  knobMode: number;
+  onSetKnobMode: (mode: 0 | 1) => void;
   onConnect: () => void;
   keyboardElement: React.ReactNode;
 }
 
 export const Overview: React.FC<OverviewProps> = ({
   isConnected,
+  isConnecting,
   modifiedCount,
   vendorId,
   productId,
   linkKind,
+  battery,
+  batteryCharging,
+  knobMode,
+  onSetKnobMode,
   onConnect,
   keyboardElement,
 }) => {
@@ -41,9 +52,10 @@ export const Overview: React.FC<OverviewProps> = ({
             {!isConnected && (
               <button
                 onClick={onConnect}
-                className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs transition-all shadow-md"
+                disabled={isConnecting}
+                className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs transition-all shadow-md disabled:opacity-60 disabled:cursor-wait"
               >
-                Connect HID
+                {isConnecting ? 'Opening picker…' : 'Connect HID'}
               </button>
             )}
           </div>
@@ -84,7 +96,102 @@ export const Overview: React.FC<OverviewProps> = ({
             </div>
           </div>
 
-          {/* Card 3: CONNECTION */}
+          {/* Card 3: BATTERY */}
+          <div className="space-y-1 border-b border-[#1f1f1f] pb-5">
+            <div className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase font-medium">
+              BATTERY
+            </div>
+            <div className="flex items-center gap-2 text-xl font-extrabold text-white">
+              {batteryCharging ? (
+                <BatteryCharging className="w-6 h-6 text-emerald-400" />
+              ) : (
+                <Battery className="w-6 h-6 text-zinc-400" />
+              )}
+              {battery !== null && !batteryCharging
+                ? `${battery}%`
+                : batteryCharging
+                ? 'Charging'
+                : '—'}
+            </div>
+            {battery !== null && !batteryCharging && (
+              <div className="w-full h-1.5 rounded-full bg-[#222222] overflow-hidden mt-2">
+                <div
+                  className={`h-full transition-all ${
+                    battery > 50
+                      ? 'bg-emerald-400'
+                      : battery > 20
+                      ? 'bg-amber-400'
+                      : 'bg-rose-500'
+                  }`}
+                  style={{ width: `${battery}%` }}
+                />
+              </div>
+            )}
+            <div className="text-[11px] text-zinc-500 mt-1">
+              {batteryCharging ? (
+                linkKind === 'wired' ? (
+                  <>
+                    USB power · percentage not reported in wired mode.
+                    <br />
+                    Connect wirelessly to see the battery level.
+                  </>
+                ) : (
+                  <>
+                    Cable connected · charging.
+                    <br />
+                    Percentage is not reported while charging.
+                  </>
+                )
+              ) : battery !== null ? (
+                'Wireless battery level'
+              ) : isConnected ? (
+                'Battery level unavailable'
+              ) : (
+                'Connect to read battery'
+              )}
+            </div>
+          </div>
+
+          {/* Card 4: ROTARY KNOB */}
+          <div className="space-y-2 border-b border-[#1f1f1f] pb-5">
+            <div className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase font-medium">
+              ROTARY KNOB
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => onSetKnobMode(0)}
+                disabled={!isConnected}
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                  knobMode === 0
+                    ? 'bg-white text-black border-white'
+                    : 'bg-[#181818] text-zinc-400 border-[#2a2a2a] hover:text-white'
+                } disabled:opacity-30`}
+              >
+                Volume
+              </button>
+              <button
+                onClick={() => onSetKnobMode(1)}
+                disabled={!isConnected}
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                  knobMode === 1
+                    ? 'bg-white text-black border-white'
+                    : 'bg-[#181818] text-zinc-400 border-[#2a2a2a] hover:text-white'
+                } disabled:opacity-30`}
+              >
+                Lighting
+              </button>
+            </div>
+            <div className="text-[11px] text-zinc-500">
+              {knobMode === 0
+                ? 'Rotate = volume · click = mute'
+                : 'Rotate = brightness · click = effect'}
+            </div>
+            <div className="text-[10px] text-zinc-600">
+              Long-press the knob ~3s on the keyboard also toggles.
+            </div>
+          </div>
+
+          {/* Card 5: CONNECTION */}
           <div className="space-y-1">
             <div className="text-[10px] font-mono tracking-widest text-zinc-500 uppercase font-medium">
               CONNECTION

@@ -1,3 +1,5 @@
+import { debugLog, isDebugRecording } from '../debug/debugLog';
+
 // Central Input State Manager for AULA F75 Key Press Visualizer
 export interface KeyHistoryItem {
   id: string;
@@ -146,7 +148,8 @@ class InputManager {
 
   private history: KeyHistoryItem[] = [];
   private debugLogs: DebugLogEntry[] = [];
-  private isTestModeActive = false;
+  private webHidDevice: any = null;
+  private webHidInputBound: ((e: any) => void) | null = null;
 
   constructor() {
     this.initDOMListeners();
@@ -157,13 +160,15 @@ class InputManager {
       'keydown',
       (e: KeyboardEvent) => {
         const target = e.target as HTMLElement;
-        const isInputFocused = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        const isInputFocused =
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable);
 
-        if (!isInputFocused) {
-          e.preventDefault();
-        }
-
-        if (e.repeat) return;
+        // Never swallow browser shortcuts or text-field input. The visualizer
+        // is an observer, not a keyboard grabber.
+        if (isInputFocused || e.repeat) return;
         this.handleKeyDown(e.code, e.key);
       },
       { capture: true }
@@ -173,12 +178,12 @@ class InputManager {
       'keyup',
       (e: KeyboardEvent) => {
         const target = e.target as HTMLElement;
-        const isInputFocused = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
-
-        if (!isInputFocused) {
-          e.preventDefault();
-        }
-
+        const isInputFocused =
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable);
+        if (isInputFocused) return;
         this.handleKeyUp(e.code);
       },
       { capture: true }
@@ -227,17 +232,38 @@ class InputManager {
 
   public attachWebHIDDevice(device: any) {
     if (!device) return;
-    try {
-      device.addEventListener('inputreport', (e: any) => {
-        const { reportId, data } = e;
-        const rawBytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-        const hex = Array.from(rawBytes).map(b => b.toString(16).padStart(2, '0')).join(' ');
+    // Remove any listener from a previous connection before attaching so
+    // repeated Connect clicks cannot duplicate telemetry.
+    this.detachWebHIDDevice();
 
-        this.logDebug('WebHID', 'HID_REPORT', `Report ${reportId}`, null, reportId, hex);
-      });
+    this.webHidDevice = device;
+    this.webHidInputBound = (e: any) => {
+      const { reportId, data } = e;
+      const rawBytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      const hex = Array.from(rawBytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join(' ');
+
+      this.logDebug('WebHID', 'HID_REPORT', `Report ${reportId}`, null, reportId, hex);
+    };
+
+    try {
+      device.addEventListener('inputreport', this.webHidInputBound);
     } catch (err) {
       console.warn('WebHID inputreport listener error:', err);
     }
+  }
+
+  public detachWebHIDDevice() {
+    if (this.webHidDevice && this.webHidInputBound) {
+      try {
+        this.webHidDevice.removeEventListener('inputreport', this.webHidInputBound);
+      } catch {
+        /* ignore */
+      }
+    }
+    this.webHidDevice = null;
+    this.webHidInputBound = null;
   }
 
   private recordHistory() {
@@ -266,6 +292,14 @@ class InputManager {
       rawHex,
     };
     this.debugLogs = [entry, ...this.debugLogs.slice(0, 49)];
+    if (isDebugRecording()) {
+      debugLog(source === 'DOM' ? 'dom' : 'hid', code, {
+        key,
+        matrixIdx,
+        reportId,
+        rawHex,
+      });
+    }
     this.debugListeners.forEach(fn => fn(this.debugLogs));
   }
 
@@ -312,14 +346,6 @@ class InputManager {
 
   private notify() {
     this.listeners.forEach(fn => fn(this.pressedMatrixIndices, this.pressedCodes));
-  }
-
-  public setTestMode(active: boolean) {
-    this.isTestModeActive = active;
-  }
-
-  public getTestMode() {
-    return this.isTestModeActive;
   }
 }
 

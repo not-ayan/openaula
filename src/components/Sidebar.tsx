@@ -6,9 +6,12 @@ interface SidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   isConnected: boolean;
+  isConnecting: boolean;
   deviceName: string;
   linkKind: LinkKind | null;
   battery: number | null;
+  batteryCharging: boolean;
+  diagnosticsRecording: boolean;
   onConnect: () => void;
 }
 
@@ -16,9 +19,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   setActiveTab,
   isConnected,
+  isConnecting,
   deviceName,
   linkKind,
   battery,
+  batteryCharging,
+  diagnosticsRecording,
   onConnect,
 }) => {
   const navItems = [
@@ -49,22 +55,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="bg-[#121212] border border-[#222222] hover:border-[#333333] rounded-xl p-3.5 cursor-pointer transition-all space-y-1 group"
           >
             <div className="flex items-center gap-2.5">
-              <div
-                className={`w-2 h-2 rounded-full ${
-                  isConnected
-                    ? 'bg-emerald-400 shadow-[0_0_8px_#22c55e]'
-                    : 'bg-zinc-600'
-                }`}
-              />
+              <div className="flex items-center gap-1.5">
+                <div
+                  className={`w-2 h-2 rounded-full ${
+                    isConnecting
+                      ? 'bg-amber-400 shadow-[0_0_8px_#f59e0b] animate-pulse'
+                      : isConnected
+                      ? 'bg-emerald-400 shadow-[0_0_8px_#22c55e]'
+                      : 'bg-zinc-600'
+                  }`}
+                />
+                {diagnosticsRecording && (
+                  <div
+                    className="w-2 h-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c] animate-pulse"
+                    title="Diagnostics capture active"
+                  />
+                )}
+              </div>
               <span className="text-xs font-semibold text-white group-hover:text-white truncate">
-                {isConnected ? deviceName : 'AULA F75'}
+                {isConnecting ? 'Opening device picker…' : isConnected ? deviceName : 'AULA F75'}
               </span>
             </div>
 
             <p className="text-[11px] text-zinc-400 pl-4 font-normal">
-              {isConnected
+              {isConnecting
+                ? 'Select the keyboard in the browser dialog'
+                : isConnected
                 ? `${linkKind === 'wireless' ? '2.4 GHz receiver' : 'USB wired'}${
-                    battery !== null ? ` · ${battery}%` : ''
+                    batteryCharging
+                      ? ' · Charging'
+                      : battery !== null
+                      ? ` · ${battery}%`
+                      : ''
                   }`
                 : 'Click to Connect'}
             </p>

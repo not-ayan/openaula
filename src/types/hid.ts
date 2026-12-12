@@ -13,6 +13,7 @@ export interface KeyRecord {
   hidUsage: number;
   originalUsage: number;
   bytes: [number, number, number, number];
+  originalBytes: [number, number, number, number];
 }
 
 export interface HIDUsageItem {
