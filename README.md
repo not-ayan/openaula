@@ -1,9 +1,14 @@
 # AULA F75 WebHID Configurator & Diagnostic Toolkit
 https://openaula.vercel.app/
 
+[![CI](https://github.com/fried0onion/openaula/actions/workflows/ci.yml/badge.svg)](https://github.com/fried0onion/openaula/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 An open-source browser-based WebHID configuration tool and reverse-engineered driver interface for the **AULA F75** 75% mechanical keyboard. It works over both the wired USB link (`0x258A:0x010C`, Telink/EVision controller) and the **2.4 GHz receiver** (`0x3554:0xFA09`, chunked vendor transport).
 
 This web application operates directly over USB via the W3C WebHID API. It allows inspection, remapping, custom shortcut binding, state backing up, differential matrix analysis, and surgical recovery of corrupted key mappings (specifically physical Fn key and Windows key locks) without requiring proprietary desktop drivers.
+
+> Deeper protocol notes, firmware behavior, and deferred feature investigations live in [`docs/protocols/`](docs/protocols/README.md).
 
 ---
 
@@ -294,23 +299,33 @@ aula-f75-web/
 │   │   ├── KeyboardGrid.tsx      # Interactive 75% mechanical grid & LED preview
 │   │   ├── Overview.tsx          # Hardware matrix view & status cards
 │   │   ├── KeyRemapPanel.tsx     # Remap inspector, combo encoder & preset picker
-│   │   ├── RgbControlPanel.tsx   # 3-tab lighting studio (Hardware, Per-Key, Stream)
+│   │   ├── RgbControlPanel.tsx   # Default/Simple lighting studio
 │   │   ├── FnWinRepairWidget.tsx # Surgical Fn/Win repair toolkit
 │   │   ├── BackupPanel.tsx       # Baseline capture, raw restore & A↔B diff tool
 │   │   ├── LogViewer.tsx         # Real-time WebHID telemetry console
-│   │   └── LiveInputWidget.tsx   # Live keypress visualizer & HID debugger
+│   │   ├── LiveInputWidget.tsx   # Live keypress visualizer & HID debugger
+│   │   └── ErrorBoundary.tsx     # UI error fallback
+│   ├── debug/
+│   │   ├── DebugCapturePanel.tsx # Opt-in local diagnostics capture & JSON export
+│   │   └── debugLog.ts           # Bounded client-side diagnostic log
 │   ├── services/
-│   │   ├── webhid.ts             # Controller: connect, read/write matrix, verify, state
+│   │   ├── webhid.ts             # Controller: connect, matrix/layer I/O, device settings
 │   │   ├── transport.ts          # KeyboardTransport + wired / 2.4 GHz implementations
-│   │   ├── rgbService.ts         # RGB protocol, planar encoder & animation engine
+│   │   ├── rgbService.ts         # RGB protocol, per-key/palette I/O & animation engine
 │   │   └── inputManager.ts       # DOM keyboard listener, matrix mapping & history
 │   ├── types/
-│   │   └── hid.ts                # Layout, HID usages, records, RGB presets & bitmasks
+│   │   └── hid.ts                # Layout, HID usages, records, sleep presets & bitmasks
 │   ├── App.tsx                   # Layout container, tab router & connect orchestration
 │   ├── main.tsx                  # React entry point
 │   └── index.css                 # Design tokens & key animations
+├── tests/                        # Vitest unit tests
+├── docs/                         # Protocol investigations and reference notes
 ├── public/
 │   └── dump/                     # Captured RGB/config reports used as protocol references
+├── .github/workflows/ci.yml      # Lint, test and build on push/PR
+├── LICENSE                       # MIT
+├── .nvmrc                        # Node 22
+├── vitest.config.ts
 ├── package.json
 ├── vite.config.ts
 └── tsconfig.json
@@ -323,7 +338,7 @@ The codebase is organized into a small set of layers with a one-way dependency f
 | Layer | Files | Responsibility |
 | :--- | :--- | :--- |
 | **Presentation** | `App.tsx`, `components/*` | Renders tabs, keyboard grid, remap controls, lighting studio and diagnostics. Holds React-level UI state. |
-| **Controller** | `services/webhid.ts` | Owns the active device, transport and matrix state. Exposes `connect()`, `readMatrixData()`, `writeKeyRemap()`, `writeKeyRemapRaw()`, `surgicalFnRecovery()` and diff/checksum helpers. |
+| **Controller** | `services/webhid.ts` | Owns the active device, transport, base/Fn keymap state, battery and device settings. Exposes connect/disconnect, layer-aware remapping, verified table writes, Windows lock, sleep timer, knob mode and diff/checksum helpers. |
 | **Transport** | `services/transport.ts` | Abstracts the two physical links behind `KeyboardTransport`. Handles device detection, link preference, packet framing, retries and wake probes. |
 | **Protocol service** | `services/rgbService.ts` | Implements the SinoWealth lighting protocol, per-key planar frames, hardware effect commits and software animation streaming. |
 | **Input** | `services/inputManager.ts` | Listens for DOM key events, maps browser `KeyboardEvent.code` values to matrix indices, and keeps keypress history and debug telemetry. |
@@ -413,24 +428,24 @@ sequenceDiagram
 
 #### 3. Remap write and verification
 
-1. Read the complete 512-byte Table 0.
+1. Read the selected table: Table 0 (512 bytes) or Table 1 (504 bytes, 2.4 GHz only).
 2. Copy it into a working buffer and patch the four bytes at `matrixIdx * 4`.
 3. Encode the new record with `encodeKeyRecordBytes(usage)` for a single key, or `encodeComboBytes(modifiers, usage)` for a shortcut.
-4. Write the complete Table 0 back through the transport.
-5. Read Table 0 again and compare the four patched bytes with the intended record. A mismatch is reported as a verification failure; a success refreshes all records and the modified count.
+4. Write the selected table back through the transport.
+5. Read it again and compare the four patched bytes with the intended record. A mismatch is reported as a verification failure; a success refreshes both layers and their modified counts.
 
-Single-key remaps and custom shortcuts share this read–modify–write–verify flow. The remap path writes Table 0 only.
+Single-key remaps and custom shortcuts share this read–modify–write–verify flow. Base-layer writes use Table 0; Fn-layer writes use Table 1 over the receiver. `Reset All` batches the selected layer into one write.
 
 #### 4. RGB lighting flow
 
 `RgbControlPanel` never touches WebHID directly. It calls `rgbService`, which uses the shared `KeyboardTransport` for both links:
 
-- **Configuration sync** — CMD `0x82` queries the model on the wired link; the 128-byte lighting block is read with `0x84` (wired) or `0x44` (2.4 GHz). In the 128-byte block, byte `9` is the custom-mode flag, byte `10` is the active effect ID, byte `18` is the side-light mode, and per-effect brightness/speed live at `56 + 2 * effectId`.
+- **Configuration sync** — CMD `0x82` queries the model on the wired link; the 128-byte lighting block is read with `0x84` (wired) or `0x44` (2.4 GHz). In the 128-byte block, byte `9` is the custom-mode flag, byte `10` is the active effect ID, byte `15` is the Windows key lock, byte `24` is the sleep timer, byte `26` is the knob mode, and per-effect brightness/speed live at `56 + 2 * effectId`.
 - **Hardware effects** — the modified 128-byte block is written with CMD `0x04`. Wired single-color modes also use the CMD `0x0A` color profile; the 2.4 GHz path writes the effect palette with `0x49/0x09`.
 - **Per-key canvas** — writes the 378-byte planar table (`0x06` wired, `0x02` receiver), then sets the custom-mode flag and firmware custom effect `32` in the lighting block.
 - **Software streaming** — wired only. Frames are generated at a 45 ms interval (about 22 FPS) and sent as both planar CMD `0x06` and direct CMD `0x08` payloads. A 600 ms keepalive prevents the keyboard from returning to its stock lighting. Stopping the stream restores the previously selected hardware effect.
 
-The resulting `RgbConfigState` carries the active effect, brightness, speed, color mode, static color, side-light mode, per-key colors and streaming state. Components subscribe to this state for live previews.
+The resulting `RgbConfigState` carries the active effect, brightness, speed, color mode, static color, per-key colors and streaming state. Components subscribe to this state for live previews.
 
 #### 5. Live input flow
 
@@ -465,6 +480,7 @@ The resulting `RgbConfigState` carries the active effect, brightness, speed, col
 | Capability | Wired USB (`0x258A:0x010C`) | 2.4 GHz receiver (`0x3554:0xFA09`) |
 | :--- | :---: | :---: |
 | Key remapping (Table 0) | Yes | Yes |
+| Fn-layer remapping (Table 1) | No | Yes |
 | Fn / Windows key repair | Yes | Yes |
 | Matrix read | Table 0 (512 B) | Table 0 + Table 1 (1024 B) |
 | A↔B differential analysis | Yes | Yes |
@@ -488,7 +504,7 @@ The resulting `RgbConfigState` carries the active effect, brightness, speed, col
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+ and `npm`
+- Node.js **20.19+** (Node 22 recommended; `.nvmrc` is included) and `npm`
 - A Chromium-based browser supporting the W3C WebHID API (**Google Chrome**, **Microsoft Edge**, or **Brave**)
 
 > **Note:** Firefox and Safari currently do not support WebHID.
@@ -520,6 +536,19 @@ The resulting `RgbConfigState` carries the active effect, brightness, speed, col
 | `npm run build` | Type-check with `tsc -b` and emit an optimized production build to `dist/`. |
 | `npm run preview` | Serve the contents of `dist/` locally for a production preview. |
 | `npm run lint` | Run `oxlint` over the project. |
+| `npm test` | Run the Vitest suite once. |
+| `npm run test:watch` | Run Vitest in watch mode. |
+
+### Testing & CI
+
+Unit tests live in `tests/` and run with Vitest:
+
+```bash
+npm test
+```
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs `npm ci`, lint,
+tests and the production build on pushes to `main`/`dev-01` and on pull requests.
 
 ### Production Build
 To create an optimized production build:
@@ -537,7 +566,7 @@ The **Diagnostics** tab includes an opt-in, client-side capture tool for trouble
 - Click **Start capture**, reproduce the problem, then click **Download JSON**. The file contains controller logs, raw HID reports, keycodes, matrix reads, battery status and device settings.
 - Logs live only in the current browser tab's memory. There is no backend upload; the JSON file is created locally by the browser and only shared if you attach it to a ticket.
 - The log may contain raw HID bytes and keycodes, so review it before sharing.
-- Download before reloading or closing the tab; the session log is capped at 5000 entries.
+- Download before reloading or closing the tab; both the controller log and the diagnostic capture are capped at 1000 entries.
 
 ---
 
@@ -549,7 +578,7 @@ The **Diagnostics** tab includes an opt-in, client-side capture tool for trouble
 3. Select the keyboard (wired `0x258A:0x010C`) or the receiver (wireless `0x3554:0xFA09`) from the browser popup.
 4. On a wireless link, wake the keyboard with a keypress if the app reports that it is asleep.
 
-> **Capabilities by link:** key remapping, Fn/Win repair, matrix dumps, battery level, hardware lighting effects, color palettes, static per-key colors and the diff tool work over both links. Software streaming animations remain wired-only because the 2.4 GHz RF link is much slower.
+> **Capabilities by link:** base-layer key remapping, Fn/Win repair, matrix dumps, battery level, hardware lighting effects, color palettes, static per-key colors, Windows key lock, sleep timer and the diff tool work over both links. Fn-layer remapping is 2.4 GHz-only (Table 1). Software streaming animations remain wired-only because the 2.4 GHz RF link is much slower.
 
 ### 2. Key Remapping
 1. Click any physical key on the virtual 75% keyboard grid to select its matrix index.
@@ -557,7 +586,15 @@ The **Diagnostics** tab includes an opt-in, client-side capture tool for trouble
    - **Single Key Remap:** Select a standard HID keycode from organized category tabs.
    - **Custom Shortcut / Combo:** Select modifier checkboxes (`Ctrl`, `Shift`, `Alt`, `Win`) combined with a key to bind macros like `Ctrl + Shift + C`.
    - **Preset Shortcuts:** Single-click productivity presets (`Cut`, `Copy`, `Paste`, `Undo`, `Select All`).
-3. Click **Apply Remap**. The application writes Table 0 to the device and verifies the write via a read-back check.
+3. Click **Apply Remap**. The application writes the selected table to the device and verifies the write via a read-back check.
+
+**Fn layer:** use the **Base / Fn layer** switch in the remap panel. Fn-layer reading and writing are enabled only over the **2.4 GHz receiver**; the wired interface does not expose Table 1. `Reset All` batches the selected layer into one write.
+
+### 2a. Device Settings, Model & Disconnect
+- The Overview model card shows the model reported by the keyboard (`0x82` model query on wired; product/receiver name over 2.4 GHz).
+- **Windows key lock** and the **sleep timer** live in the Device Settings section. They are written to the keyboard lighting block and survive reconnects.
+- **Fetch** reads the current Windows lock, sleep timer and knob mode from the lighting block without touching diagnostics capture. Changing a control writes it immediately.
+- **Disconnect** is available from the Connection card and stops the active transport.
 
 ### 3. RGB Lighting & Animation Studio
 The RGB Studio offers two modes:
@@ -610,4 +647,4 @@ This project builds upon reverse-engineering research and protocol implementatio
 
 ## License
 
-MIT License. Designed for open reverse-engineering, hardware repair, and keymap configuration on AULA F75 devices.
+MIT License — see [LICENSE](LICENSE). Designed for open reverse-engineering, hardware repair, and keymap configuration on AULA F75 devices.

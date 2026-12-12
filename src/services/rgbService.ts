@@ -166,6 +166,7 @@ class RgbControllerService {
       webhid.log(`[RGB] Model query response: byte[12]=0x${modelId?.toString(16) || '??'}`);
 
       this.detectedModel = modelId === 0x0b ? 'AULA F87 Pro' : 'AULA F75';
+      webhid.setDeviceModel(this.detectedModel);
       webhid.log(`[RGB] Model detected: ${this.detectedModel}`);
       return this.detectedModel;
     } catch (err: any) {
@@ -210,7 +211,6 @@ class RgbControllerService {
           rawHex: bytesToHex(config136),
           customFlag: config136[16],
           effectId: config136[17],
-          sideLightMode: config136[25],
         });
       }
 
@@ -219,10 +219,8 @@ class RgbControllerService {
         // Wire offsets (relative to command byte at index 0):
         // Index 16: Custom mode flag (0 = hw effect, 1 = custom per-key)
         // Index 17: Effect ID
-        // Index 25: Side light effect ID (0-4)
         const customFlag = config136[16] === 1;
         const effectId = config136[17];
-        const sideLightMode = config136[25];
 
         // Per-effect brightness & speed: offset = 63 + 2 * effectId
         const paramOffset = 63 + 2 * effectId;
@@ -244,19 +242,17 @@ class RgbControllerService {
           typeof effectId === 'number' && effectId >= 0 && effectId <= 0xff
             ? effectId
             : this.state.effectId;
-        const validSideLight = typeof sideLightMode === 'number' && sideLightMode <= 4 ? sideLightMode : this.state.sideLightMode;
 
         this.notify({
           effectId: validEffectId,
           customMode: customFlag,
-          sideLightMode: validSideLight,
           brightness,
           speed,
           colorful,
         });
 
         webhid.log(
-          `[RGB Sync] Effect: #${validEffectId}, Bright: ${brightness}, Speed: ${speed}, Colorful: ${colorful}, Side: ${validSideLight}`
+          `[RGB Sync] Effect: #${validEffectId}, Bright: ${brightness}, Speed: ${speed}, Colorful: ${colorful}`,
         );
       }
       return this.cachedConfig;
@@ -306,136 +302,18 @@ class RgbControllerService {
       return true;
     }
 
-    if (!webhid.isWired) {
-      return this.runExclusive(() =>
-        this.setWirelessHardwareEffect(
-          effectId,
-          brightness,
-          speed,
-          colorful,
-          normalizedColor,
-        ),
-      );
-    }
-
-    return this.runExclusive(async () => {
-      try {
-        webhid.log(
-          `[RGB] Applying Effect #${effectId} (Bright: ${brightness}, Speed: ${speed}, Colorful: ${colorful}, Color: ${normalizedColor})...`
-        );
-
-        // STEP 1: For color-capable modes, send target color packet via CMD 0x0A when in single-color mode
-        if (COLOR_CAPABLE_MODES.includes(effectId) && !colorful) {
-          await this.writeStaticColorProfileRaw(normalizedColor);
-          // Wait for MCU to write the 519-byte color profile to memory
-          await new Promise((r) => setTimeout(r, 60));
-          // Synchronize MCU USB pipeline with config query handshake
-          await this.readDeviceConfigRaw(true);
-          await new Promise((r) => setTimeout(r, 40));
-        }
-
-        // STEP 2: Always read fresh. Settings such as knob mode or OS mode can
-        // be changed on the keyboard itself; a stale cached block would revert
-        // them the next time an effect is applied.
-        let baseline = await this.readDeviceConfigRaw(true);
-        await new Promise((r) => setTimeout(r, 30));
-        if (!baseline) baseline = this.cachedConfig;
-
-        // STEP 3: Write modified config back (CMD 0x04)
-        const pkt = new Uint8Array(519);
-        pkt[0] = 0x04; // CMD: CONFIG_WRITE
-        pkt[3] = 0x01;
-        pkt[5] = 0x80;
-
-        if (baseline) {
-          const copyLen = Math.min(baseline.length - 7, 519 - 7);
-          for (let i = 0; i < copyLen; i++) {
-            pkt[7 + i] = baseline[7 + i];
-          }
-        }
-
-        // Set effect mode (custom_flag = 0 for hardware effect)
-        pkt[16] = 0x00;
-        pkt[17] = effectId;
-
-        // Force secondary light channels (byte 26 & byte 36) to 0x00 (OFF)
-        // This stops ghost red hue (modes 3 & 4 in firmware are Static Red / Breathing Red)
-        pkt[25] = 0x00;
-        pkt[35] = 0x00;
-
-        // Patch brightness and speed at offset 63 + 2 * effectId
-        if (effectId > 0 && effectId <= 18) {
-          const paramOff = 63 + 2 * effectId;
-          if (paramOff + 1 < 519) {
-            pkt[paramOff] = Math.max(1, Math.min(4, brightness));
-            const upper = (Math.max(0, Math.min(4, speed)) & 0x0f) << 4;
-            const lower = colorful ? 0x07 : 0x00;
-            pkt[paramOff + 1] = upper | lower;
-          }
-        } else if (effectId === 0) {
-          pkt[17] = 0x00;
-        }
-
-        // Send feature report with retry if needed
-        let writeOk = false;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            await this.device.sendFeatureReport(6, pkt);
-            writeOk = true;
-            break;
-          } catch {
-            await new Promise((r) => setTimeout(r, 40));
-          }
-        }
-
-        if (!writeOk) {
-          throw new Error('Failed to send config write packet');
-        }
-
-        // Send latch confirmation after 30ms to guarantee MCU switches to effect
-        await new Promise((r) => setTimeout(r, 30));
-        try {
-          await this.device.sendFeatureReport(6, pkt);
-        } catch {
-          // Latching retry silently handled
-        }
-
-        // Update cached configuration memory
-        if (this.cachedConfig) {
-          this.cachedConfig[16] = 0x00;
-          this.cachedConfig[17] = effectId;
-          this.cachedConfig[25] = 0x00;
-          this.cachedConfig[35] = 0x00;
-          const pOff = 63 + 2 * effectId;
-          if (pOff + 1 < this.cachedConfig.length) {
-            this.cachedConfig[pOff] = Math.max(1, Math.min(4, brightness));
-            this.cachedConfig[pOff + 1] =
-              ((Math.max(0, Math.min(4, speed)) & 0x0f) << 4) | (colorful ? 0x07 : 0x00);
-          }
-        }
-
-        // Broadcast confirmed state
-        this.notify({
-          effectId,
-          brightness,
-          speed,
-          colorful,
-          staticColor: normalizedColor,
-          customMode: false,
-          isDirectStreaming: false,
-          activeSoftwareAnim: null,
-        });
-
-        webhid.log(`[RGB] Effect #${effectId} successfully committed to keyboard memory!`);
-        return true;
-      } catch (err: any) {
-        webhid.log(`[RGB Error] Failed to write effect: ${err.message}`);
-        return false;
-      }
-    });
+    return this.runExclusive(() =>
+      this.applyHardwareEffect(
+        effectId,
+        brightness,
+        speed,
+        colorful,
+        normalizedColor,
+      ),
+    );
   }
 
-  private async setWirelessHardwareEffect(
+  private async applyHardwareEffect(
     effectId: number,
     brightness: number,
     speed: number,
@@ -444,14 +322,25 @@ class RgbControllerService {
   ): Promise<boolean> {
     try {
       webhid.log(
-        `[RGB] Applying Effect #${effectId} over 2.4 GHz (Bright: ${brightness}, Speed: ${speed}, Colorful: ${colorful}, Color: ${colorHex})...`,
+        `[RGB] Applying Effect #${effectId} over ${
+          webhid.isWired ? 'USB' : '2.4 GHz'
+        } (Bright: ${brightness}, Speed: ${speed}, Colorful: ${colorful}, Color: ${colorHex})...`,
       );
 
       if (effectId !== 0 && COLOR_CAPABLE_MODES.includes(effectId) && !colorful) {
-        await this.writeWirelessPaletteColor(effectId, colorHex);
-        await new Promise((r) => setTimeout(r, 60));
+        if (webhid.isWired) {
+          await this.writeStaticColorProfileRaw(colorHex);
+          await new Promise((r) => setTimeout(r, 60));
+          await this.readDeviceConfigRaw(true);
+          await new Promise((r) => setTimeout(r, 40));
+        } else {
+          await this.writeWirelessPaletteColor(effectId, colorHex);
+          await new Promise((r) => setTimeout(r, 60));
+        }
       }
 
+      // Always read fresh so settings changed on the keyboard (sleep timer,
+      // Windows lock, knob mode, OS mode) are preserved.
       const baseline = await this.readDeviceConfigRaw(true);
       const block = new Uint8Array(128);
       if (baseline) {
@@ -460,7 +349,7 @@ class RgbControllerService {
 
       block[9] = 0x00; // custom mode off
       block[10] = effectId === 0 ? 0 : effectId;
-      block[18] = 0x00; // match the wired path: side light off
+      block[18] = 0x00;
       block[28] = 0x00;
 
       if (effectId > 0 && effectId <= 18) {
@@ -474,7 +363,12 @@ class RgbControllerService {
       }
 
       await webhid.writeLightingBlock(block);
-      await new Promise((r) => setTimeout(r, 70));
+      if (webhid.isWired) {
+        // Preserve the second latch write the wired firmware needs.
+        await new Promise((r) => setTimeout(r, 30));
+        await webhid.writeLightingBlock(block);
+      }
+      await new Promise((r) => setTimeout(r, 60));
 
       this.notify({
         effectId,
@@ -487,10 +381,12 @@ class RgbControllerService {
         activeSoftwareAnim: null,
       });
 
-      webhid.log(`[RGB] Effect #${effectId} committed over 2.4 GHz.`);
+      webhid.log(
+        `[RGB] Effect #${effectId} committed over ${webhid.isWired ? 'USB' : '2.4 GHz'}.`,
+      );
       return true;
     } catch (err: any) {
-      webhid.log(`[RGB Error] Failed to write effect over 2.4 GHz: ${err.message}`);
+      webhid.log(`[RGB Error] Failed to write effect: ${err.message}`);
       return false;
     }
   }
@@ -592,41 +488,6 @@ class RgbControllerService {
       return true;
     } catch (err: any) {
       webhid.log(`[RGB] Static profile error: ${err.message}`);
-      return false;
-    }
-  }
-
-  // Set side-light strip effect mode (0=off, 1=rainbow, 2=breathing mixed, 3=static red, 4=breathing red)
-  public async setSideLightMode(mode: number): Promise<boolean> {
-    this.notify({ sideLightMode: mode });
-
-    if (!this.device || !this.device.opened) {
-      webhid.log(`[RGB Offline] Side light set to mode ${mode}`);
-      return true;
-    }
-
-    return this.runExclusive(() => this.setSideLightModeRaw(mode));
-  }
-
-  private async setSideLightModeRaw(mode: number): Promise<boolean> {
-    try {
-      if (isDebugRecording()) {
-        debugLog('rgb', 'side-light-mode', { mode });
-      }
-      const freshConfig = await this.readDeviceConfigRaw(true);
-      if (!freshConfig) {
-        throw new Error('Could not read the lighting block');
-      }
-
-      const block = new Uint8Array(128);
-      block.set(freshConfig.slice(7, 135));
-      block[18] = Math.max(0, Math.min(4, mode)); // side light mode
-      await webhid.writeLightingBlock(block);
-
-      webhid.log(`[RGB] Side-light mode ${mode} applied.`);
-      return true;
-    } catch (err: any) {
-      webhid.log(`[RGB] Side-light error: ${err.message}`);
       return false;
     }
   }

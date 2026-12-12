@@ -7,12 +7,14 @@ interface KeyboardGridProps {
   selectedMatrixIdx: number | null;
   onSelectKey: (idx: number) => void;
   records: Map<number, KeyRecord>;
+  layer?: 0 | 1;
 }
 
 export const KeyboardGrid: React.FC<KeyboardGridProps> = ({
   selectedMatrixIdx,
   onSelectKey,
   records,
+  layer = 0,
 }) => {
   const rows = [0, 1, 2, 3, 4, 5];
   const [pressedIndices, setPressedIndices] = useState<Set<number>>(new Set());
@@ -40,6 +42,13 @@ export const KeyboardGrid: React.FC<KeyboardGridProps> = ({
 
   return (
     <div className="w-full flex flex-col items-center justify-center space-y-2 py-2">
+      {layer === 1 && (
+        <div className="w-full max-w-[760px] flex justify-end">
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-fuchsia-500/10 border border-fuchsia-500/30 text-fuchsia-300">
+            FN LAYER
+          </span>
+        </div>
+      )}
       {rows.map((rowIdx) => {
         const keysInRow = AULA_F75_LAYOUT.filter((k) => k.row === rowIdx);
         return (

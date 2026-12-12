@@ -350,8 +350,11 @@ class DongleTransport implements KeyboardTransport {
   }
 
   async writeBlock(layer: 0 | 1, data: Uint8Array, onProgress?: ProgressFn): Promise<void> {
-    if (data.length !== 512) {
-      throw new Error('Table data must be exactly 512 bytes');
+    if (layer === 0 && data.length !== 512) {
+      throw new Error('Table 0 data must be exactly 512 bytes');
+    }
+    if (layer === 1 && data.length !== 504 && data.length !== 512) {
+      throw new Error('Table 1 data must be 504 or 512 bytes');
     }
     await this.exclusive(async () => {
       await this.writeCmd(CMD.SET_MATRIX, data, layer, onProgress, 5);
@@ -516,6 +519,11 @@ class DongleTransport implements KeyboardTransport {
     // Realtime animation echoes are fire-and-forget and must not pollute the queue.
     if ((r[1] & 0x7f) === (CMD.REALTIME & 0x7f)) return;
 
+    // Bound stray/unsolicited reports so a noisy RF link cannot grow the queue
+    // without limit between operations.
+    if (this.queue.length >= 256) {
+      this.queue.splice(0, this.queue.length - 255);
+    }
     this.queue.push(r);
     if (this.wake) {
       const wake = this.wake;

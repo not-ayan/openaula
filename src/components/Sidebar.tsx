@@ -7,7 +7,7 @@ interface SidebarProps {
   setActiveTab: (tab: string) => void;
   isConnected: boolean;
   isConnecting: boolean;
-  deviceName: string;
+  detectedModel: string;
   linkKind: LinkKind | null;
   battery: number | null;
   batteryCharging: boolean;
@@ -20,7 +20,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setActiveTab,
   isConnected,
   isConnecting,
-  deviceName,
+  detectedModel,
   linkKind,
   battery,
   batteryCharging,
@@ -73,7 +73,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
               </div>
               <span className="text-xs font-semibold text-white group-hover:text-white truncate">
-                {isConnecting ? 'Opening device picker…' : isConnected ? deviceName : 'AULA F75'}
+                {isConnecting ? 'Opening device picker…' : isConnected ? detectedModel : 'AULA F75'}
               </span>
             </div>
 

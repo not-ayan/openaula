@@ -60,13 +60,18 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
     (a, b) => a.id - b.id,
   );
 
+  const currentSimpleIndex = simpleEffects.findIndex(
+    (effect) => effect.id === rgbState.effectId,
+  );
+
   const cycleEffect = (direction: 1 | -1) => {
     if (simpleEffects.length === 0) return;
-    const currentIndex = simpleEffects.findIndex(
-      (effect) => effect.id === rgbState.effectId,
-    );
     const baseIndex =
-      currentIndex >= 0 ? currentIndex : direction > 0 ? -1 : 0;
+      currentSimpleIndex >= 0
+        ? currentSimpleIndex
+        : direction > 0
+        ? -1
+        : 0;
     const nextIndex =
       (baseIndex + direction + simpleEffects.length) % simpleEffects.length;
     const effect = simpleEffects[nextIndex];
@@ -82,7 +87,7 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
   };
 
   const currentSimpleEffect =
-    simpleEffects.find((effect) => effect.id === rgbState.effectId) ?? null;
+    currentSimpleIndex >= 0 ? simpleEffects[currentSimpleIndex] : null;
 
   const normalizeHex = (raw: string): string => {
     let cleaned = raw.trim().replace(/^#+/, '');
@@ -361,10 +366,11 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
             {isConnected && (
               <button
                 onClick={() => rgbService.readDeviceConfig()}
-                title="Sync from Keyboard"
-                className="p-2.5 rounded-xl bg-[#141414] hover:bg-[#1a1a1a] border border-[#2a2a2a] text-zinc-400 hover:text-white transition-all"
+                title="Fetch current lighting from the keyboard"
+                className="px-3 py-2 rounded-xl bg-[#141414] hover:bg-[#1a1a1a] border border-[#2a2a2a] text-zinc-400 hover:text-white transition-all text-xs font-semibold flex items-center gap-1.5"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="w-3.5 h-3.5" />
+                Fetch
               </button>
             )}
           </div>
@@ -397,6 +403,11 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                 <div className="text-[11px] font-mono text-zinc-500">
                   ID {rgbState.effectId} · {rgbState.colorful ? 'Spectrum' : 'Single color'}
                 </div>
+                <div className="text-[10px] font-mono text-zinc-600">
+                  {currentSimpleIndex >= 0
+                    ? `Effect ${currentSimpleIndex + 1} of ${simpleEffects.length}`
+                    : 'Custom / per-key mode'}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -415,6 +426,14 @@ export const RgbControlPanel: React.FC<RgbControlPanelProps> = ({ isConnected, l
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
+
+              <button
+                onClick={() => void rgbService.setHardwareEffect(0)}
+                className="w-full py-2 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#2a2a2a] text-xs font-semibold text-rose-300 flex items-center justify-center gap-1.5 transition-all"
+              >
+                <Power className="w-3.5 h-3.5" />
+                Turn Off LEDs
+              </button>
 
               {linkKind === 'wireless' && (
                 <p className="text-[11px] text-amber-300/80 leading-relaxed">

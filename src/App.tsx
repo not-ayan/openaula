@@ -33,22 +33,28 @@ const countModifiedRecords = (records: Map<number, KeyRecord>): number => {
 export function App() {
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [selectedMatrixIdx, setSelectedMatrixIdx] = useState<number | null>(9); // Default select 'A' (matrix 9)
+  const [selectedLayer, setSelectedLayer] = useState<0 | 1>(0);
   
   // State from webhid service
   const [hidState, setHidState] = useState<WebHIDState>({
     isConnected: false,
     isConnecting: false,
     deviceName: 'AULA F75',
+    detectedModel: 'AULA F75',
     vendorId: '0x258A',
     productId: '0x010C',
     linkKind: null,
     battery: null,
     batteryCharging: false,
     knobMode: 0,
+    winLocked: false,
+    sleepTimerUnits: 0,
     matrixData: new Uint8Array([...PRISTINE_STAGE5_MATRIX[0], ...PRISTINE_STAGE5_MATRIX[1]]),
     table1Available: false,
     records: new Map<number, KeyRecord>(),
     modifiedCount: 0,
+    fnRecords: new Map<number, KeyRecord>(),
+    fnModifiedCount: 0,
     logs: ['[Init] AULA F75 WebHID Configurator ready.'],
   });
 
@@ -56,31 +62,42 @@ export function App() {
 
   useEffect(() => subscribeDebugRecording(setDiagnosticsRecording), []);
 
-  // Initialize records from pristine matrix initially
   useEffect(() => {
-    const initialRecords = new Map<number, KeyRecord>();
-    for (let idx = 0; idx < 128; idx++) {
-      const offset = idx * 4;
-      const bytes: [number, number, number, number] = [
-        PRISTINE_STAGE5_MATRIX[0][offset],
-        PRISTINE_STAGE5_MATRIX[0][offset + 1],
-        PRISTINE_STAGE5_MATRIX[0][offset + 2],
-        PRISTINE_STAGE5_MATRIX[0][offset + 3],
-      ];
-      const parsedUsage = parseKeyRecordUsage(bytes);
-      initialRecords.set(idx, {
-        matrixIdx: idx,
-        hidUsage: parsedUsage,
-        originalUsage: parsedUsage,
-        bytes,
-        originalBytes: bytes,
-      });
+    if (hidState.linkKind !== 'wireless' || !hidState.table1Available) {
+      setSelectedLayer(0);
     }
+  }, [hidState.linkKind, hidState.table1Available]);
+
+  // Initialize base and Fn-layer records from the pristine matrix initially
+  useEffect(() => {
+    const buildRecords = (table: number[]) => {
+      const records = new Map<number, KeyRecord>();
+      for (let idx = 0; idx < 128; idx++) {
+        const offset = idx * 4;
+        const bytes: [number, number, number, number] = [
+          table[offset],
+          table[offset + 1],
+          table[offset + 2],
+          table[offset + 3],
+        ];
+        const parsedUsage = parseKeyRecordUsage(bytes);
+        records.set(idx, {
+          matrixIdx: idx,
+          hidUsage: parsedUsage,
+          originalUsage: parsedUsage,
+          bytes,
+          originalBytes: bytes,
+        });
+      }
+      return records;
+    };
 
     setHidState((prev) => ({
       ...prev,
-      records: initialRecords,
+      records: buildRecords(PRISTINE_STAGE5_MATRIX[0]),
+      fnRecords: buildRecords(PRISTINE_STAGE5_MATRIX[1]),
       modifiedCount: 0,
+      fnModifiedCount: 0,
     }));
   }, []);
 
@@ -103,6 +120,11 @@ export function App() {
     return unsubscribe;
   }, []);
 
+  const handleDisconnect = async () => {
+    await webhid.disconnect();
+    inputManager.detachWebHIDDevice();
+  };
+
   const handleConnect = async () => {
     const success = await webhid.connect();
     const device = webhid.getDevice();
@@ -122,12 +144,18 @@ export function App() {
     }
   };
 
+  const recordsForLayer =
+    selectedLayer === 1 ? hidState.fnRecords : hidState.records;
+  const layerLabel = selectedLayer === 1 ? 'Fn layer' : 'base layer';
+
   const updateRecordLocally = (
+    layer: 0 | 1,
     matrixIdx: number,
     rawBytes: [number, number, number, number],
   ) => {
     setHidState((prev) => {
-      const newRecords = new Map(prev.records);
+      const source = layer === 1 ? prev.fnRecords : prev.records;
+      const newRecords = new Map(source);
       const existing = newRecords.get(matrixIdx);
       if (existing) {
         newRecords.set(matrixIdx, {
@@ -136,39 +164,54 @@ export function App() {
           hidUsage: parseKeyRecordUsage(rawBytes),
         });
       }
-      return {
-        ...prev,
-        records: newRecords,
-        modifiedCount: countModifiedRecords(newRecords),
-      };
+      const modifiedCount = countModifiedRecords(newRecords);
+      return layer === 1
+        ? { ...prev, fnRecords: newRecords, fnModifiedCount: modifiedCount }
+        : { ...prev, records: newRecords, modifiedCount };
     });
   };
 
   const handleApplyRemap = async (matrixIdx: number, newUsage: number) => {
-    const success = await webhid.writeKeyRemap(matrixIdx, newUsage);
+    const success = await webhid.writeKeyRemap(
+      matrixIdx,
+      newUsage,
+      selectedLayer,
+    );
     if (success) {
-      updateRecordLocally(matrixIdx, encodeKeyRecordBytes(newUsage));
+      updateRecordLocally(selectedLayer, matrixIdx, encodeKeyRecordBytes(newUsage));
     }
   };
 
-  const handleApplyComboRemap = async (matrixIdx: number, rawBytes: [number, number, number, number]) => {
-    const success = await webhid.writeKeyRemapRaw(matrixIdx, rawBytes);
+  const handleApplyComboRemap = async (
+    matrixIdx: number,
+    rawBytes: [number, number, number, number],
+  ) => {
+    const success = await webhid.writeKeyRemapRaw(
+      matrixIdx,
+      rawBytes,
+      selectedLayer,
+    );
     if (success) {
-      updateRecordLocally(matrixIdx, rawBytes);
+      updateRecordLocally(selectedLayer, matrixIdx, rawBytes);
     }
   };
 
   const handleSwapWinAlt = async () => {
+    // Win/Alt swapping is a base-layer operation.
     const currentWin = hidState.records.get(11)?.hidUsage || 0xE3;
     const currentAlt = hidState.records.get(17)?.hidUsage || 0xE2;
 
-    await handleApplyRemap(11, currentAlt);
-    await handleApplyRemap(17, currentWin);
+    if (await webhid.writeKeyRemap(11, currentAlt, 0)) {
+      updateRecordLocally(0, 11, encodeKeyRecordBytes(currentAlt));
+    }
+    if (await webhid.writeKeyRemap(17, currentWin, 0)) {
+      updateRecordLocally(0, 17, encodeKeyRecordBytes(currentWin));
+    }
     webhid.log('Swapped Windows (Matrix 11) and Left Alt (Matrix 17)');
   };
 
   const handleResetKey = async (matrixIdx: number) => {
-    const rec = hidState.records.get(matrixIdx);
+    const rec = recordsForLayer.get(matrixIdx);
     if (rec) {
       // Restore the exact baseline record, including combo modifiers.
       await handleApplyComboRemap(matrixIdx, rec.originalBytes);
@@ -176,12 +219,41 @@ export function App() {
   };
 
   const handleResetAll = async () => {
-    if (confirm('Reset all keys to factory stock mapping?')) {
-      for (const [idx, rec] of hidState.records.entries()) {
-        if (isRecordModified(rec)) {
-          await handleApplyComboRemap(idx, rec.originalBytes);
-        }
+    if (!confirm(`Reset all ${layerLabel} keys to the session baseline?`)) return;
+
+    // Build the complete baseline table and write it once instead of doing a
+    // read/write/verify cycle for every modified key.
+    const tableLength = selectedLayer === 1 ? 504 : 512;
+    const table = new Uint8Array(tableLength);
+    for (const [idx, rec] of recordsForLayer.entries()) {
+      const offset = idx * 4;
+      if (offset + 4 <= tableLength) {
+        table.set(rec.originalBytes, offset);
       }
+    }
+
+    if (!hidState.isConnected) {
+      setHidState((prev) => {
+        const source = selectedLayer === 1 ? prev.fnRecords : prev.records;
+        const records = new Map<number, KeyRecord>();
+        source.forEach((record, idx) => {
+          records.set(idx, {
+            ...record,
+            bytes: record.originalBytes,
+            hidUsage: record.originalUsage,
+          });
+        });
+        return selectedLayer === 1
+          ? { ...prev, fnRecords: records, fnModifiedCount: 0 }
+          : { ...prev, records, modifiedCount: 0 };
+      });
+      webhid.log(`[Offline Mode] Reset all ${layerLabel} keys to the session baseline.`);
+      return;
+    }
+
+    const ok = await webhid.writeTableVerified(selectedLayer, table);
+    if (!ok) {
+      webhid.log('Reset all failed. Check the Diagnostics log for details.');
     }
   };
 
@@ -191,7 +263,8 @@ export function App() {
     <KeyboardGrid
       selectedMatrixIdx={selectedMatrixIdx}
       onSelectKey={(idx) => setSelectedMatrixIdx(idx)}
-      records={hidState.records}
+      records={recordsForLayer}
+      layer={selectedLayer}
     />
   );
 
@@ -203,7 +276,7 @@ export function App() {
         setActiveTab={setActiveTab}
         isConnected={hidState.isConnected}
         isConnecting={hidState.isConnecting}
-        deviceName={hidState.deviceName}
+        detectedModel={hidState.detectedModel}
         linkKind={hidState.linkKind}
         battery={hidState.battery}
         batteryCharging={hidState.batteryCharging}
@@ -235,13 +308,20 @@ export function App() {
                 isConnected={hidState.isConnected}
                 isConnecting={hidState.isConnecting}
                 modifiedCount={hidState.modifiedCount}
+                detectedModel={hidState.detectedModel}
                 vendorId={hidState.vendorId}
                 productId={hidState.productId}
                 linkKind={hidState.linkKind}
                 battery={hidState.battery}
                 batteryCharging={hidState.batteryCharging}
                 knobMode={hidState.knobMode}
+                winLocked={hidState.winLocked}
+                sleepTimerUnits={hidState.sleepTimerUnits}
                 onSetKnobMode={(mode) => void webhid.setKnobMode(mode)}
+                onSetWindowsKeyLock={(locked) => void webhid.setWindowsKeyLock(locked)}
+                onSetSleepTimer={(seconds) => void webhid.setSleepTimer(seconds)}
+                onRefreshSettings={() => void webhid.refreshDeviceSettings()}
+                onDisconnect={handleDisconnect}
                 onConnect={handleConnect}
                 keyboardElement={keyboardGridComponent}
               />
@@ -250,7 +330,12 @@ export function App() {
 
               <KeyRemapPanel
                 selectedMatrixIdx={selectedMatrixIdx}
-                records={hidState.records}
+                records={recordsForLayer}
+                layer={selectedLayer}
+                onSelectLayer={setSelectedLayer}
+                canEditFnLayer={
+                  hidState.linkKind === 'wireless' && hidState.table1Available
+                }
                 onApplyRemap={handleApplyRemap}
                 onApplyComboRemap={handleApplyComboRemap}
                 onSwapWinAlt={handleSwapWinAlt}

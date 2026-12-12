@@ -55,7 +55,7 @@ export const DebugCapturePanel: React.FC<DebugCapturePanelProps> = ({
     // Pull a fresh matrix, battery and knob state into the log.
     void webhid.readMatrixData();
     void webhid.refreshBattery();
-    void webhid.refreshKnobMode();
+    void webhid.refreshDeviceSettings();
   };
 
   const handleStop = () => {

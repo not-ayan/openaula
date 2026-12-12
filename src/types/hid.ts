@@ -31,96 +31,6 @@ export interface ComboRecord {
   isModifierOnly: boolean; // Only modifier, no standard key
 }
 
-// Map of default stock HID usage for each physical matrix index on AULA F75
-export const DEFAULT_MATRIX_USAGES: Record<number, number> = {
-  0: 0x29,  // Esc
-  1: 0x35,  // `~
-  2: 0x2B,  // Tab
-  3: 0x39,  // Caps Lock
-  4: 0xE1,  // LShift
-  5: 0xE0,  // LCtrl
-  7: 0x1E,  // 1
-  8: 0x14,  // Q
-  9: 0x04,  // A
-  10: 0x1D, // Z
-  11: 0xE3, // Win
-  12: 0x3A, // F1
-  13: 0x1F, // 2
-  14: 0x1A, // W
-  15: 0x16, // S
-  16: 0x1B, // X
-  17: 0xE2, // LAlt
-  18: 0x3B, // F2
-  19: 0x20, // 3
-  20: 0x08, // E
-  21: 0x07, // D
-  22: 0x06, // C
-  23: 0x2C, // Space (if 23)
-  24: 0x3C, // F3
-  25: 0x21, // 4
-  26: 0x15, // R
-  27: 0x09, // F
-  28: 0x19, // V
-  30: 0x3D, // F4
-  31: 0x22, // 5
-  32: 0x17, // T
-  33: 0x0A, // G
-  34: 0x05, // B
-  35: 0x2C, // Space (Matrix 35)
-  36: 0x3E, // F5
-  37: 0x23, // 6
-  38: 0x1C, // Y
-  39: 0x0B, // H
-  40: 0x11, // N
-  42: 0x3F, // F6
-  43: 0x24, // 7
-  44: 0x18, // U
-  45: 0x0D, // J
-  46: 0x10, // M
-  47: 0xE6, // RAlt (if 47)
-  48: 0x40, // F7
-  49: 0x25, // 8
-  50: 0x0C, // I
-  51: 0x0E, // K
-  52: 0x36, // ,
-  53: 0xFF, // Fn
-  54: 0x41, // F8
-  55: 0x26, // 9
-  56: 0x12, // O
-  57: 0x0F, // L
-  58: 0x37, // .
-  59: 0xE6, // RAlt (Matrix 59)
-  60: 0x42, // F9
-  61: 0x27, // 0
-  62: 0x13, // P
-  63: 0x33, // ;
-  64: 0x38, // /
-  66: 0x43, // F10
-  67: 0x2D, // -
-  68: 0x2F, // [
-  69: 0x34, // '
-  70: 0xE5, // RShift
-  71: 0xE4, // RCtrl
-  72: 0x44, // F11
-  73: 0x2E, // =
-  74: 0x30, // ]
-  75: 0x28, // Enter (if 75)
-  76: 0x50, // Left Arrow (if 76)
-  77: 0x50, // Left Arrow (Matrix 77)
-  78: 0x45, // F12 (Matrix 78)
-  79: 0x2A, // Backspace
-  80: 0x31, // \\
-  81: 0x28, // Enter (Matrix 81)
-  82: 0x52, // Up Arrow
-  83: 0x51, // Down Arrow
-  84: 0x46, // PrtSc
-  85: 0x4C, // Del
-  86: 0x4B, // PgUp
-  87: 0x4E, // PgDn
-  88: 0x4F, // Right Arrow (if 88)
-  89: 0x4F, // Right Arrow (Matrix 89)
-};
-
 // Decode 4-byte matrix record into logical HID usage (simple single-usage view)
 export function parseKeyRecordUsage(bytes: [number, number, number, number] | undefined | null): number {
   if (!bytes || bytes.length < 4) return 0;
@@ -490,26 +400,12 @@ export const AULA_RGB_EFFECTS: RgbHardwareEffect[] = [
   { id: 0, name: 'Off / Sleep', category: 'static', description: 'Turn off all keyboard LEDs completely', hasSpeed: false, hasBrightness: false, hasColor: false },
 ];
 
-export interface SideLightOption {
-  id: number;
-  label: string;
-}
-
-export const AULA_SIDE_LIGHT_MODES: SideLightOption[] = [
-  { id: 0, label: 'Off / Battery Indicator' },
-  { id: 1, label: 'Rainbow Stream' },
-  { id: 2, label: 'Breathing Mixed' },
-  { id: 3, label: 'Static Red' },
-  { id: 4, label: 'Breathing Red' },
-];
-
 export interface RgbConfigState {
   effectId: number;
   brightness: number; // 1 to 4 (or 0 for off)
   speed: number;      // 0 to 4
   colorful: boolean;  // multi-color / random vs single color
   staticColor: string; // #RRGGBB
-  sideLightMode: number; // 0 to 4
   customMode: boolean; // Custom per-key mode active
   isDirectStreaming: boolean;
   activeSoftwareAnim: string | null;
@@ -522,7 +418,6 @@ export const DEFAULT_RGB_STATE: RgbConfigState = {
   speed: 2,     // Medium
   colorful: true,
   staticColor: '#00e5ff',
-  sideLightMode: 0, // Off
   customMode: false,
   isDirectStreaming: false,
   activeSoftwareAnim: null,
@@ -541,4 +436,30 @@ export const COLOR_PRESETS = [
   { label: 'Vivid Orange', hex: '#ff6d00' },
   { label: 'Ice Blue', hex: '#00d4ff' },
 ];
+
+// Sleep timer lives at byte 24 of the 128-byte lighting block and is stored in
+// 30-second units. 0 disables sleep. The official software offers 60-1200 s.
+export interface SleepTimerOption {
+  label: string;
+  seconds: number;
+}
+
+export const SLEEP_TIMER_OPTIONS: SleepTimerOption[] = [
+  { label: 'Off', seconds: 0 },
+  { label: '1 minute', seconds: 60 },
+  { label: '2 minutes', seconds: 120 },
+  { label: '5 minutes', seconds: 300 },
+  { label: '10 minutes', seconds: 600 },
+  { label: '20 minutes', seconds: 1200 },
+];
+
+export function sleepSecondsToUnits(seconds: number): number {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.min(40, Math.max(1, Math.round(seconds / 30)));
+}
+
+export function sleepUnitsToSeconds(units: number): number {
+  if (!Number.isFinite(units) || units <= 0) return 0;
+  return Math.min(40, Math.round(units)) * 30;
+}
 

@@ -1,4 +1,9 @@
-import { parseKeyRecordUsage, encodeKeyRecordBytes, type KeyRecord } from '../types/hid';
+import {
+  encodeKeyRecordBytes,
+  parseKeyRecordUsage,
+  sleepSecondsToUnits,
+  type KeyRecord,
+} from '../types/hid';
 import { bytesToHex, debugLog, isDebugRecording } from '../debug/debugLog';
 import {
   HID_FILTERS,
@@ -13,17 +18,22 @@ export interface WebHIDState {
   isConnected: boolean;
   isConnecting: boolean;
   deviceName: string;
+  detectedModel: string;
   vendorId: string;
   productId: string;
   linkKind: LinkKind | null;
   battery: number | null;
   batteryCharging: boolean;
   knobMode: number;
+  winLocked: boolean;
+  sleepTimerUnits: number;
   matrixData: Uint8Array | null;
   /** True when the upper 512-byte table (Table 1) was actually read. */
   table1Available: boolean;
   records: Map<number, KeyRecord>;
   modifiedCount: number;
+  fnRecords: Map<number, KeyRecord>;
+  fnModifiedCount: number;
   logs: string[];
 }
 
@@ -40,12 +50,15 @@ export interface DiffEntry {
   notes: string;
 }
 
+const MAX_CONTROLLER_LOGS = 1000;
+
 class WebHIDController {
   private device: any = null;
   private transport: KeyboardTransport | null = null;
   private listeners: ((state: Partial<WebHIDState>) => void)[] = [];
   private logs: string[] = [];
   private connectedBaseline: Uint8Array | null = null; // First read = baseline (no false positives)
+  private connectedFnBaseline: Uint8Array | null = null;
   private table1Available = false;
   private hidNav: any = null;
   private disconnectBound: ((e: any) => void) | null = null;
@@ -68,6 +81,9 @@ class WebHIDController {
     const timestamp = new Date().toLocaleTimeString();
     const logLine = `[${timestamp}] ${msg}`;
     this.logs.push(logLine);
+    if (this.logs.length > MAX_CONTROLLER_LOGS) {
+      this.logs.splice(0, this.logs.length - MAX_CONTROLLER_LOGS);
+    }
     console.log(logLine);
     if (isDebugRecording()) {
       debugLog('controller', msg);
@@ -125,6 +141,7 @@ class WebHIDController {
     this.device = null;
     this.table1Available = false;
     this.connectedBaseline = null;
+    this.connectedFnBaseline = null;
     if (transport) {
       try {
         await transport.close();
@@ -178,63 +195,117 @@ class WebHIDController {
     }
   }
 
-  public async refreshKnobMode(): Promise<void> {
-    if (!this.transport) return;
+  public async refreshDeviceSettings(): Promise<void> {
+    const transport = this.transport;
+    if (!transport) return;
 
     try {
-      const block = await this.transport.readLightingBlock();
+      const block = await transport.readLightingBlock();
       if (block.length < 27) return;
-      const mode = block[26] === 1 ? 1 : 0;
-      this.notify({ knobMode: mode });
-      debugLog('rgb', 'knob-mode-read', { mode });
+      this.notify({
+        knobMode: block[26] === 1 ? 1 : 0,
+        winLocked: block[15] === 1,
+        sleepTimerUnits: block[24] ?? 0,
+      });
+      debugLog('rgb', 'device-settings-read', {
+        knobMode: block[26],
+        winLocked: block[15],
+        sleepTimerUnits: block[24],
+      });
     } catch (err: any) {
-      this.log(`Knob mode read failed: ${err.message}`);
+      this.log(`Device settings read failed: ${err.message}`);
     }
   }
 
-  public async setKnobMode(mode: 0 | 1): Promise<boolean> {
-    if (!this.transport) {
-      this.log('Cannot change knob mode: device not connected.');
+  // Backwards-compatible alias used by the diagnostics capture panel.
+  public async refreshKnobMode(): Promise<void> {
+    await this.refreshDeviceSettings();
+  }
+
+  public setDeviceModel(model: string) {
+    if (model) this.notify({ detectedModel: model });
+  }
+
+  private async updateLightingBlockByte(
+    offset: number,
+    value: number,
+    label: string,
+  ): Promise<boolean> {
+    const transport = this.transport;
+    if (!transport) {
+      this.log(`Cannot change ${label.toLowerCase()}: device not connected.`);
       return false;
     }
-
-    const normalized = mode === 1 ? 1 : 0;
 
     try {
       await this.requireOnline();
 
       for (let attempt = 1; attempt <= 2; attempt++) {
-        const block = await this.transport.readLightingBlock();
-        if (block.length < 27) {
+        const block = await transport.readLightingBlock();
+        if (block.length <= offset) {
           throw new Error(`Lighting block too short (${block.length} bytes)`);
         }
 
-        block[26] = normalized;
-        await this.transport.writeLightingBlock(block);
+        block[offset] = value;
+        await transport.writeLightingBlock(block);
         await new Promise((resolve) => setTimeout(resolve, 60));
 
-        const verified = await this.transport.readLightingBlock();
-        if (verified[26] === normalized) {
-          this.notify({ knobMode: normalized });
-          this.log(
-            `Knob mode set to ${
-              normalized === 0 ? 'Volume / Media' : 'Lighting / RGB'
-            }.`,
-          );
-          debugLog('rgb', 'knob-mode-set', { mode: normalized });
+        const verified = await transport.readLightingBlock();
+        if (verified[offset] === value) {
+          debugLog('rgb', 'lighting-byte-set', { offset, value, label });
           return true;
         }
 
         if (attempt < 2) {
-          this.log('Knob mode read-back mismatch. Retrying...');
+          this.log(`${label} read-back mismatch. Retrying...`);
         }
       }
 
-      throw new Error('Knob mode read-back verification failed');
+      throw new Error(`${label} read-back verification failed`);
     } catch (err: any) {
-      this.log(`Knob mode change failed: ${err.message}`);
+      this.log(`${label} change failed: ${err.message}`);
       return false;
     }
+  }
+
+  public async setKnobMode(mode: 0 | 1): Promise<boolean> {
+    const normalized = mode === 1 ? 1 : 0;
+    const updated = await this.updateLightingBlockByte(26, normalized, 'Knob mode');
+    if (!updated) return false;
+
+    this.notify({ knobMode: normalized });
+    this.log(
+      `Knob mode set to ${normalized === 0 ? 'Volume / Media' : 'Lighting / RGB'}.`,
+    );
+    return true;
+  }
+
+  public async setSleepTimer(seconds: number): Promise<boolean> {
+    const units = sleepSecondsToUnits(seconds);
+    const updated = await this.updateLightingBlockByte(24, units, 'Sleep timer');
+    if (!updated) return false;
+
+    this.notify({ sleepTimerUnits: units });
+    this.log(
+      units === 0
+        ? 'Sleep timer disabled.'
+        : `Sleep timer set to ${units * 30} seconds (${units} × 30s).`,
+    );
+    return true;
+  }
+
+  public async setWindowsKeyLock(locked: boolean): Promise<boolean> {
+    const value = locked ? 1 : 0;
+    const updated = await this.updateLightingBlockByte(
+      15,
+      value,
+      'Windows key lock',
+    );
+    if (!updated) return false;
+
+    this.notify({ winLocked: locked });
+    this.log(`Windows key lock ${locked ? 'enabled' : 'disabled'}.`);
+    return true;
   }
 
   public async connect(): Promise<boolean> {
@@ -294,6 +365,7 @@ class WebHIDController {
       this.device = matched;
       this.transport = transport;
       this.connectedBaseline = null;
+      this.connectedFnBaseline = null;
       this.table1Available = false;
 
       if (isDebugRecording()) {
@@ -342,6 +414,10 @@ class WebHIDController {
       this.notify({
         isConnected: true,
         deviceName: matched.productName || (transport.kind === 'wireless' ? 'AULA F75 (2.4 GHz)' : 'AULA F75'),
+        detectedModel:
+          transport.kind === 'wireless'
+            ? 'AULA F75'
+            : matched.productName || 'AULA F75',
         vendorId: formatUsbId(transport.vendorId),
         productId: formatUsbId(transport.productId),
         linkKind: transport.kind,
@@ -350,7 +426,7 @@ class WebHIDController {
       });
 
       await this.readMatrixData();
-      await this.refreshKnobMode();
+      await this.refreshDeviceSettings();
       this.startBatteryPolling();
       return true;
     } catch (err: any) {
@@ -375,30 +451,67 @@ class WebHIDController {
     }
   }
 
-  // Read Table 0 (512 bytes) through the active transport.
-  public async readBaseTable(): Promise<Uint8Array> {
-    if (!this.transport) {
-      throw new Error('Device not connected');
+  private assertLayerEditable(layer: 0 | 1) {
+    if (layer === 1 && this.transport?.kind !== 'wireless') {
+      throw new Error('Fn-layer editing requires the 2.4 GHz receiver link.');
     }
-    return this.transport.readBlock(0);
   }
 
-  // Write Table 0 (512 bytes) through the active transport.
-  public async writeBaseTable(table0Data: Uint8Array): Promise<boolean> {
+  public async readTable(layer: 0 | 1): Promise<Uint8Array> {
     if (!this.transport) {
       throw new Error('Device not connected');
     }
+    this.assertLayerEditable(layer);
 
-    if (table0Data.length !== 512) {
-      throw new Error('Table 0 data must be exactly 512 bytes');
+    const data = await this.transport.readBlock(layer);
+    if (layer === 0 && data.length !== 512) {
+      throw new Error(`Table 0 read returned ${data.length} bytes (expected 512)`);
+    }
+    if (layer === 1 && data.length < 504) {
+      throw new Error(`Table 1 read returned ${data.length} bytes (expected at least 504)`);
     }
 
-    await this.transport.writeBlock(0, table0Data, (packet, total) => {
-      if (this.transport?.kind === 'wireless' && (packet === total || packet % 8 === 0)) {
-        this.log(`Wireless write progress: ${packet}/${total} packets acknowledged.`);
+    if (layer === 0 && !this.connectedBaseline) {
+      this.connectedBaseline = new Uint8Array(data);
+    }
+    if (layer === 1 && !this.connectedFnBaseline) {
+      this.connectedFnBaseline = new Uint8Array(data);
+    }
+    return data;
+  }
+
+  // Read Table 0 (512 bytes) through the active transport.
+  public async readBaseTable(): Promise<Uint8Array> {
+    return this.readTable(0);
+  }
+
+  public async writeTableVerified(layer: 0 | 1, data: Uint8Array): Promise<boolean> {
+    if (!this.transport) {
+      throw new Error('Device not connected');
+    }
+    this.assertLayerEditable(layer);
+
+    if (layer === 0 && data.length !== 512) {
+      throw new Error('Table 0 data must be exactly 512 bytes');
+    }
+    if (layer === 1 && data.length !== 504) {
+      throw new Error('Table 1 data must be exactly 504 bytes');
+    }
+
+    try {
+      await this.requireOnline();
+      await this.transport.writeBlock(layer, data);
+      const readBack = await this.transport.readBlock(layer);
+      if (!this.bytesEqual(readBack.slice(0, data.length), data)) {
+        throw new Error(`Table ${layer} read-back verification failed`);
       }
-    });
-    return true;
+      await this.readMatrixData();
+      this.log(`Table ${layer} written and verified in one transaction.`);
+      return true;
+    } catch (err: any) {
+      this.log(`Table ${layer} write failed: ${err.message}`);
+      return false;
+    }
   }
 
   public get isWired(): boolean {
@@ -580,10 +693,11 @@ class WebHIDController {
       // The wireless receiver exposes Table 1 (Fn / secondary layer) directly.
       // The wired feature-report interface used by this app only returns Table 0.
       this.table1Available = false;
+      let layer1Data: Uint8Array | null = null;
       if (this.transport.kind === 'wireless') {
         try {
-          const layer1 = await this.transport.readBlock(1);
-          full1024.set(layer1, 512);
+          layer1Data = await this.transport.readBlock(1);
+          full1024.set(layer1Data, 512);
           this.table1Available = true;
           this.log('Secondary 512-byte table (Table 1) loaded over 2.4 GHz.');
         } catch (err: any) {
@@ -591,18 +705,61 @@ class WebHIDController {
         }
       }
 
+      const fnRecords = new Map<number, KeyRecord>();
+      let fnModifiedCount = 0;
+
+      if (layer1Data) {
+        if (!this.connectedFnBaseline) {
+          this.connectedFnBaseline = new Uint8Array(layer1Data);
+          this.log('Fn-layer baseline captured from the first Table 1 read.');
+        }
+
+        for (let idx = 0; idx < 128; idx++) {
+          const offset = idx * 4;
+          const bytes: [number, number, number, number] = [
+            layer1Data[offset] ?? 0,
+            layer1Data[offset + 1] ?? 0,
+            layer1Data[offset + 2] ?? 0,
+            layer1Data[offset + 3] ?? 0,
+          ];
+          const baselineBytes: [number, number, number, number] = [
+            this.connectedFnBaseline[offset] ?? 0,
+            this.connectedFnBaseline[offset + 1] ?? 0,
+            this.connectedFnBaseline[offset + 2] ?? 0,
+            this.connectedFnBaseline[offset + 3] ?? 0,
+          ];
+
+          const changed =
+            bytes[0] !== baselineBytes[0] ||
+            bytes[1] !== baselineBytes[1] ||
+            bytes[2] !== baselineBytes[2] ||
+            bytes[3] !== baselineBytes[3];
+          if (changed) fnModifiedCount++;
+
+          fnRecords.set(idx, {
+            matrixIdx: idx,
+            hidUsage: parseKeyRecordUsage(bytes),
+            originalUsage: parseKeyRecordUsage(baselineBytes),
+            bytes,
+            originalBytes: baselineBytes,
+          });
+        }
+      }
+
       this.notify({
         matrixData: full1024,
         table1Available: this.table1Available,
         records,
-        modifiedCount
+        modifiedCount,
+        fnRecords,
+        fnModifiedCount,
       });
 
       this.log(
         this.transport.kind === 'wireless'
           ? `Matrix loaded over 2.4 GHz (${
-              this.table1Available ? 'Table 0 + Table 1, 1024 bytes' : 'Table 0 only, Table 1 unavailable'
-            }). ${modifiedCount} modified key mappings.`
+              this.table1Available ? 'Table 0 + Table 1' : 'Table 0 only, Table 1 unavailable'
+            }). ${modifiedCount} base / ${fnModifiedCount} Fn-layer modified keys.`
           : `Base table loaded: 512 bytes parsed. ${modifiedCount} modified key mappings.`,
       );
       return full1024;
@@ -612,90 +769,99 @@ class WebHIDController {
     }
   }
 
-  // Exact v1.2 Apply Key Remap flow with verified readBase verification
-  public async writeKeyRemap(matrixIdx: number, newUsage: number): Promise<boolean> {
+  public async writeKeyRemap(
+    matrixIdx: number,
+    newUsage: number,
+    layer: 0 | 1 = 0,
+  ): Promise<boolean> {
+    const newBytes = encodeKeyRecordBytes(newUsage);
     if (!this.device || !this.device.opened) {
-      this.log(`[Offline Mode] Simulated key remap for matrix ${matrixIdx} -> HID 0x${newUsage.toString(16)}`);
+      this.log(
+        `[Offline Mode] Simulated key remap for matrix ${matrixIdx} on layer ${layer} -> HID 0x${newUsage.toString(16)}`,
+      );
       return true;
     }
-
-    try {
-      await this.requireOnline();
-      this.log(`Reading current base table (readBase)...`);
-      const base = await this.readBaseTable();
-      const working = new Uint8Array(base);
-
-      const newBytes = encodeKeyRecordBytes(newUsage);
-      const offset = matrixIdx * 4;
-      if (isDebugRecording()) {
-        debugLog('matrix', 'key-remap', { matrixIdx, usage: newUsage, bytes: newBytes });
-      }
-      this.log(`Staging matrix #${matrixIdx} (offset ${offset}) to [${newBytes.join(', ')}]...`);
-
-      working[offset] = newBytes[0];
-      working[offset + 1] = newBytes[1];
-      working[offset + 2] = newBytes[2];
-      working[offset + 3] = newBytes[3];
-
-      this.log(`Writing base table (writeBase)...`);
-      await this.writeBaseTable(working);
-
-      this.log('Verifying write with readBaseTable()...');
-      const got = await this.readBaseTable();
-      const verifiedBytes = [got[offset], got[offset + 1], got[offset + 2], got[offset + 3]];
-      this.log(`Read-back check for Matrix #${matrixIdx}: [${verifiedBytes.join(', ')}]`);
-
-      if (verifiedBytes.join(',') !== newBytes.join(',')) {
-        throw new Error(`Verification failed at matrix ${matrixIdx}: expected [${newBytes.join(', ')}], got [${verifiedBytes.join(', ')}]`);
-      }
-
-      this.log(`APPLY VERIFIED: Matrix #${matrixIdx} successfully remapped and verified! Fn table was not written.`);
-      await this.readMatrixData();
-      return true;
-    } catch (err: any) {
-      this.log(`APPLY ERROR: ${err.message}`);
-      return false;
-    }
+    return this.writeKeyRecord(
+      layer,
+      matrixIdx,
+      newBytes,
+      `HID 0x${newUsage.toString(16)}`,
+    );
   }
 
-  // Write raw 4-byte combo record (e.g. [0, 0x03, 0, 0x06] for Ctrl+Shift+C)
-  public async writeKeyRemapRaw(matrixIdx: number, rawBytes: [number, number, number, number]): Promise<boolean> {
+  public async writeKeyRemapRaw(
+    matrixIdx: number,
+    rawBytes: [number, number, number, number],
+    layer: 0 | 1 = 0,
+  ): Promise<boolean> {
     if (!this.device || !this.device.opened) {
-      this.log(`[Offline Mode] Simulated combo remap for matrix ${matrixIdx} -> [${rawBytes.join(', ')}]`);
+      this.log(
+        `[Offline Mode] Simulated combo remap for matrix ${matrixIdx} on layer ${layer} -> [${rawBytes.join(', ')}]`,
+      );
       return true;
     }
+    return this.writeKeyRecord(layer, matrixIdx, rawBytes, `[${rawBytes.join(', ')}]`);
+  }
 
+  private async writeKeyRecord(
+    layer: 0 | 1,
+    matrixIdx: number,
+    rawBytes: [number, number, number, number],
+    label: string,
+  ): Promise<boolean> {
     try {
       await this.requireOnline();
-      this.log(`Reading current base table (readBase)...`);
-      const base = await this.readBaseTable();
-      const working = new Uint8Array(base);
+      this.assertLayerEditable(layer);
 
+      this.log(`Reading current Table ${layer}...`);
+      const base = await this.readTable(layer);
+      const working = new Uint8Array(base);
       const offset = matrixIdx * 4;
-      if (isDebugRecording()) {
-        debugLog('matrix', 'combo-remap', { matrixIdx, bytes: rawBytes });
+      if (offset + 3 >= working.length) {
+        throw new Error(
+          `Matrix ${matrixIdx} is outside Table ${layer} (${working.length} bytes)`,
+        );
       }
-      this.log(`Staging combo at matrix #${matrixIdx} (offset ${offset}) to [${rawBytes.join(', ')}]...`);
+
+      if (isDebugRecording()) {
+        debugLog('matrix', layer === 1 ? 'fn-key-remap' : 'key-remap', {
+          layer,
+          matrixIdx,
+          bytes: rawBytes,
+        });
+      }
+      this.log(
+        `Staging matrix #${matrixIdx} on Table ${layer} (offset ${offset}) to ${label}...`,
+      );
 
       working[offset] = rawBytes[0];
       working[offset + 1] = rawBytes[1];
       working[offset + 2] = rawBytes[2];
       working[offset + 3] = rawBytes[3];
 
-      this.log(`Writing base table (writeBase)...`);
-      await this.writeBaseTable(working);
+      if (!this.transport) throw new Error('Device not connected');
+      await this.transport.writeBlock(layer, working);
 
-      this.log('Verifying write with readBaseTable()...');
-      const got = await this.readBaseTable();
-      const verifiedBytes = [got[offset], got[offset + 1], got[offset + 2], got[offset + 3]];
-      this.log(`Read-back check for Matrix #${matrixIdx}: [${verifiedBytes.join(', ')}]`);
-
+      const got = await this.readTable(layer);
+      const verifiedBytes = [
+        got[offset],
+        got[offset + 1],
+        got[offset + 2],
+        got[offset + 3],
+      ];
+      this.log(
+        `Read-back check for Table ${layer} Matrix #${matrixIdx}: [${verifiedBytes.join(', ')}]`,
+      );
       if (verifiedBytes.join(',') !== rawBytes.join(',')) {
-        throw new Error(`Verification failed at matrix ${matrixIdx}: expected [${rawBytes.join(', ')}], got [${verifiedBytes.join(', ')}]`);
+        throw new Error(
+          `Verification failed at Table ${layer} matrix ${matrixIdx}: expected [${rawBytes.join(', ')}], got [${verifiedBytes.join(', ')}]`,
+        );
       }
 
-      this.log(`COMBO VERIFIED: Matrix #${matrixIdx} combo remap applied and verified!`);
       await this.readMatrixData();
+      this.log(
+        `APPLY VERIFIED: Table ${layer} matrix #${matrixIdx} successfully remapped.`,
+      );
       return true;
     } catch (err: any) {
       this.log(`APPLY ERROR: ${err.message}`);
@@ -707,7 +873,7 @@ class WebHIDController {
   public async surgicalFnRecovery(): Promise<boolean> {
     this.log('=== SURGICAL FN RECOVERY START ===');
     this.log('Restoring Fn record (Matrix 53 -> [13, 0, 0, 0])...');
-    return await this.writeKeyRemap(53, 0xFF);
+    return await this.writeKeyRemap(53, 0xFF, 0);
   }
 
   // BYTE-BY-BYTE DIFF UTILITY (Calculates A ↔ B differences)

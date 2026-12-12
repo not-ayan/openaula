@@ -21,6 +21,9 @@ import {
 interface KeyRemapPanelProps {
   selectedMatrixIdx: number | null;
   records: Map<number, KeyRecord>;
+  layer: 0 | 1;
+  onSelectLayer: (layer: 0 | 1) => void;
+  canEditFnLayer: boolean;
   onApplyRemap: (matrixIdx: number, usage: number) => void;
   onApplyComboRemap: (matrixIdx: number, rawBytes: [number, number, number, number]) => void;
   onSwapWinAlt: () => void;
@@ -31,6 +34,9 @@ interface KeyRemapPanelProps {
 export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
   selectedMatrixIdx,
   records,
+  layer,
+  onSelectLayer,
+  canEditFnLayer,
   onApplyRemap,
   onApplyComboRemap,
   onSwapWinAlt,
@@ -161,6 +167,49 @@ export const KeyRemapPanel: React.FC<KeyRemapPanelProps> = ({
           <h2 className="text-xl font-bold text-white mt-0.5">
             Physical Key {keyDef ? keyDef.label : `#${selectedMatrixIdx}`}
           </h2>
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Layer
+            </span>
+            <div className="flex items-center bg-[#161616] border border-[#2a2a2a] rounded-lg p-1">
+              <button
+                onClick={() => onSelectLayer(0)}
+                className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-all ${
+                  layer === 0
+                    ? 'bg-white text-black'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Base layer
+              </button>
+              <button
+                onClick={() => onSelectLayer(1)}
+                disabled={!canEditFnLayer}
+                title={
+                  canEditFnLayer
+                    ? 'Edit the Fn layer'
+                    : 'Fn-layer editing requires the 2.4 GHz receiver'
+                }
+                className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
+                  layer === 1
+                    ? 'bg-white text-black'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Fn layer
+              </button>
+            </div>
+            {!canEditFnLayer && (
+              <span className="text-[10px] font-mono text-zinc-600">
+                2.4 GHz only
+              </span>
+            )}
+            {layer === 1 && (
+              <span className="text-[10px] font-mono text-fuchsia-300">
+                Fn + key · 2.4 GHz
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-3">

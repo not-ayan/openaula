@@ -24,7 +24,7 @@ export interface DebugEntry {
   data?: unknown;
 }
 
-const MAX_ENTRIES = 5000;
+const MAX_ENTRIES = 1000;
 const sessionStartedAt = new Date().toISOString();
 
 let recording = false;
@@ -126,6 +126,10 @@ export function subscribeDebugLog(listener: (entries: DebugEntry[]) => void): ()
 export function clearDebugLog() {
   entries = [];
   notifyListeners();
+}
+
+export function getDebugLogSnapshot(): DebugEntry[] {
+  return entries.slice();
 }
 
 export function downloadDebugLog() {
